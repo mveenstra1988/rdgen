@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lokaal Auto</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <p class="eyebrow">Lokaal Auto</p>
+      <h1>Pincode</h1>
+      <p>Deze Mac deelt de chat op je eigen netwerk. Vul de pincode in.</p>
+      <input id="pin" inputmode="numeric" autocomplete="one-time-code" placeholder="Pincode">
+      <button type="submit">Openen</button>
+      <p id="login-error" class="error" hidden></p>
+    </form>
+  </div>
+
+  <div class="app">
+    <aside class="rail">
+      <div class="brand">
+        <span class="mark">A</span>
+        <div>
+          <strong>Lokaal Auto</strong>
+          <small>per vraag het juiste model</small>
+        </div>
+      </div>
+      <button id="new-chat" class="primary" type="button">Nieuwe chat</button>
+      <nav id="chat-list" class="chat-list" aria-label="Chats"></nav>
+      <button id="open-settings" class="ghost" type="button">Instellingen</button>
+    </aside>
+
+    <main class="stage">
+      <header class="top">
+        <button id="toggle-rail" class="icon" type="button" aria-label="Chats">Chats</button>
+        <div>
+          <h1 id="chat-title">Nieuwe chat</h1>
+          <p id="status-line">Modellen laden…</p>
+        </div>
+        <label class="picker">
+          <span>Deze vraag</span>
+          <select id="model-pick">
+            <option value="auto">Auto</option>
+          </select>
+        </label>
+      </header>
+
+      <section id="thread" class="thread" aria-live="polite">
+        <div class="empty">
+          <h2>Stel een vraag.</h2>
+          <p>Auto kiest bij elk bericht opnieuw. Een codevraag en een korte uitleg hoeven niet hetzelfde model te krijgen.</p>
+        </div>
+      </section>
+
+      <form id="composer" class="composer">
+        <textarea id="input" rows="1" placeholder="Vraag iets"></textarea>
+        <button type="submit">Stuur</button>
+      </form>
+    </main>
+  </div>
+
+  <dialog id="settings" class="sheet">
+    <form method="dialog" class="sheet-head">
+      <h2>Instellingen</h2>
+      <button value="close">Sluiten</button>
+    </form>
+    <div class="sheet-body">
+      <section>
+        <h3>LM Studio</h3>
+        <label>Adres
+          <input id="lm-url" value="http://127.0.0.1:1234/v1">
+        </label>
+        <p id="lm-state" class="hint"></p>
+      </section>
+
+      <section>
+        <h3>Sleutels</h3>
+        <p class="hint">Meerdere sleutels van dezelfde aanbieder mogen. Bij een limiet gaat de volgende verder.</p>
+        <div class="row">
+          <select id="acc-provider">
+            <option value="anthropic">Claude API</option>
+            <option value="openai">ChatGPT API</option>
+            <option value="cursor">Cursor API-sleutel</option>
+            <option value="openai_compat">Eigen adres</option>
+          </select>
+          <input id="acc-label" placeholder="Naam, bijvoorbeeld Claude werk">
+        </div>
+        <input id="acc-key" type="password" placeholder="Sleutel">
+        <input id="acc-url" placeholder="Alleen nodig bij een eigen adres">
+        <button id="acc-add" type="button">Sleutel toevoegen</button>
+        <ul id="acc-list" class="plain"></ul>
+      </section>
+
+      <section>
+        <h3>Abonnement op deze computer</h3>
+        <p class="hint">Als Claude, ChatGPT of Cursor al is ingelogd via hun eigen programma, kan Auto die gebruiken. Het antwoord komt dan via dat programma, alleen lezen.</p>
+        <label class="check"><input id="cli-claude" type="checkbox" checked> Claude</label>
+        <label class="check"><input id="cli-codex" type="checkbox" checked> ChatGPT</label>
+        <label class="check"><input id="cli-cursor" type="checkbox" checked> Cursor</label>
+        <p id="cli-state" class="hint"></p>
+      </section>
+
+      <section>
+        <h3>Telefoon</h3>
+        <p class="hint">Zet dit aan als de Mac aan staat en je telefoon op hetzelfde netwerk zit. De pincode houdt anderen buiten.</p>
+        <label>Pincode
+          <input id="lan-pin" inputmode="numeric" placeholder="Minstens 4 cijfers">
+        </label>
+        <label class="check"><input id="lan-on" type="checkbox"> Bereikbaar voor mijn telefoon</label>
+        <p id="lan-urls" class="hint"></p>
+      </section>
+
+      <section>
+        <h3>Snelheid</h3>
+        <label class="check"><input id="review-on" type="checkbox"> Lastige antwoorden laten nakijken door een tweede model</label>
+        <p class="hint">Standaard uit. Het eerste antwoord verschijnt dan meteen.</p>
+      </section>
+
+      <button id="save-settings" class="primary" type="button">Opslaan</button>
+      <p id="settings-msg" class="hint"></p>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

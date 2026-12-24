@@ -1,0 +1,205 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from app import engine, providers, settings as settings_mod, store
+from app.netinfo import is_local, lan_urls
+
+WEB = Path(__file__).resolve().parent.parent / "web"
+PORT = int(os.environ.get("LOKAAL_AUTO_PORT", "8788"))
+
+app = FastAPI(title="Lokaal Auto", version="0.1.0")
+app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
+
+
+class ChatIn(BaseModel):
+    text: str = Field(min_length=1)
+    model: str | None = "auto"
+
+
+class SettingsIn(BaseModel):
+    lmstudio_url: str | None = None
+    quality_review: bool | None = None
+    lan_enabled: bool | None = None
+    pin: str | None = None
+    use_cli: dict[str, bool] | None = None
+
+
+class AccountIn(BaseModel):
+    provider: str
+    label: str = ""
+    api_key: str = ""
+    base_url: str = ""
+
+
+class LoginIn(BaseModel):
+    pin: str
+
+
+def _client_host(request: Request) -> str:
+    if request.client and request.client.host:
+        return request.client.host
+    return ""
+
+
+def _authorized(request: Request) -> bool:
+    if is_local(_client_host(request)):
+        return True
+    cfg = settings_mod.load()
+    if not cfg.get("lan_enabled"):
+        return False
+    cookie = request.cookies.get("la_pin") or ""
+    header = request.headers.get("x-lokaal-pin") or ""
+    return settings_mod.pin_ok(cookie) or settings_mod.pin_ok(header)
+
+
+@app.middleware("http")
+async def gate(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/static") or path in {"/", "/api/login", "/api/health"}:
+        return await call_next(request)
+    if _authorized(request):
+        return await call_next(request)
+    cfg = settings_mod.load()
+    if not is_local(_client_host(request)) and not cfg.get("lan_enabled"):
+        return JSONResponse({"error": "Telefoontoegang staat uit."}, status_code=403)
+    return JSONResponse({"error": "Pincode nodig."}, status_code=401)
+
+
+@app.get("/")
+async def index():
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/api/health")
+async def health():
+    return {"ok": True, "name": "Lokaal Auto"}
+
+
+@app.post("/api/login")
+async def login(body: LoginIn):
+    if not settings_mod.pin_ok(body.pin.strip()):
+        raise HTTPException(401, "Pincode klopt niet.")
+    response = JSONResponse({"ok": True})
+    response.set_cookie("la_pin", body.pin.strip(), httponly=True, samesite="lax", max_age=60 * 60 * 24 * 30)
+    return response
+
+
+@app.get("/api/status")
+async def status(request: Request):
+    cfg = settings_mod.load()
+    online, models, detail = await providers.lmstudio_models(cfg.get("lmstudio_url") or "")
+    catalog = await providers.catalog()
+    return {
+        "lmstudio": {"online": online, "detail": detail, "models": models},
+        "cli": providers.cli_status(),
+        "accounts": settings_mod.public_settings()["accounts"],
+        "models": catalog,
+        "lan": {
+            "enabled": bool(cfg.get("lan_enabled")),
+            "urls": lan_urls(PORT) if cfg.get("lan_enabled") else [],
+            "local": is_local(_client_host(request)),
+        },
+        "quality_review": bool(cfg.get("quality_review")),
+    }
+
+
+@app.get("/api/settings")
+async def get_settings():
+    data = settings_mod.public_settings()
+    data["lan_urls"] = lan_urls(PORT) if data["lan_enabled"] else []
+    return data
+
+
+@app.post("/api/settings")
+async def post_settings(body: SettingsIn):
+    payload = {k: v for k, v in body.model_dump().items() if v is not None}
+    try:
+        data = settings_mod.update_settings(payload)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    providers.clear_catalog_cache()
+    data["lan_urls"] = lan_urls(PORT) if data["lan_enabled"] else []
+    return data
+
+
+@app.post("/api/accounts")
+async def post_account(body: AccountIn):
+    try:
+        account = settings_mod.add_account(body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    providers.clear_catalog_cache()
+    return account
+
+
+@app.delete("/api/accounts/{account_id}")
+async def remove_account(account_id: str):
+    settings_mod.delete_account(account_id)
+    providers.clear_catalog_cache()
+    return {"ok": True}
+
+
+@app.get("/api/chats")
+async def chats():
+    return {"chats": store.list_chats()}
+
+
+@app.post("/api/chats")
+async def new_chat():
+    return store.create_chat()
+
+
+@app.get("/api/chats/{chat_id}")
+async def read_chat(chat_id: str):
+    chat = store.get_chat(chat_id)
+    if not chat:
+        raise HTTPException(404, "Chat niet gevonden.")
+    return chat
+
+
+@app.delete("/api/chats/{chat_id}")
+async def drop_chat(chat_id: str):
+    store.delete_chat(chat_id)
+    return {"ok": True}
+
+
+@app.post("/api/chats/{chat_id}/messages")
+async def send_message(chat_id: str, body: ChatIn):
+    if not store.get_chat(chat_id):
+        raise HTTPException(404, "Chat niet gevonden.")
+
+    async def events():
+        try:
+            async for event in engine.answer_turn(chat_id, body.text, body.model):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'text': str(exc)}, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@app.post("/api/route")
+async def preview_route(body: ChatIn):
+    from app import router
+
+    models = await providers.catalog()
+    try:
+        decision = router.plan(body.text, models, None, body.model)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    model = decision["model"]
+    return {
+        "intent": decision["intent"],
+        "reason": decision["reason"],
+        "model": model.get("label"),
+        "model_id": model.get("id"),
+    }
