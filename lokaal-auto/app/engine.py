@@ -69,13 +69,11 @@ def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[
     memory = "" if hide_memory else tools.memory_text()
     if memory:
         system += "\n\nOnthouden:\n" + memory
-    if project_id:
-        others = []
-        for item in store.list_chats(project_id=project_id):
-            if item.get("id") != chat.get("id"):
-                others.append(str(item.get("title") or ""))
-        if others:
-            system += "\n\nAndere gesprekken in dit project:\n" + "\n".join(others[:8])
+    from app.shared import session_block
+
+    shared_text = session_block(chat)
+    if shared_text:
+        system += "\n\n" + shared_text
     system += "\n\n" + tools.TOOL_HELP
     if workspace:
         system += "\n\nWerkmap: " + workspace
@@ -423,6 +421,9 @@ async def answer_turn(
     if not side:
         chat["messages"].append(message)
         store.save_chat(chat)
+        from app.shared import remember_turn
+
+        remember_turn(chat, text, draft)
         companion_id = str(chat.get("companion") or "")
         if companion_id and not customer and not chat.get("incognito"):
             from app.companions import remember as companion_remember

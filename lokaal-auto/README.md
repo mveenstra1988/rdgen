@@ -46,6 +46,8 @@ De chat heeft ook de werkfuncties van Grok en Grok Bot: zoeken, DeepSearch met b
 
 De **Editor** opent en bewaart bestanden in de werkmap. De volledige Cursor-app blijft Cursor.
 
+Elk gewoon gesprek ziet wat andere gesprekken al deden. In een project is er één leider. Die verdeelt het werk over sub-agents, kiest de volgende stap en rondt het project af. Zet **Leider mag de werkmap wijzigen** aan als de leider bestanden mag aanpassen. Klantwerk en een gesprek zonder geschiedenis gaan niet naar de andere gesprekken.
+
 Deze app bedient niet de Chrome waarin jij al bent ingelogd.
 
 ## Starten

@@ -65,6 +65,9 @@ def save_project(data: dict[str, Any]) -> dict[str, Any]:
         "instructions": str(data.get("instructions") if data.get("instructions") is not None else (current or {}).get("instructions") or "")[:8000],
         "files": data.get("files") if isinstance(data.get("files"), list) else (current or {}).get("files") or [],
         "memory_mode": str(data.get("memory_mode") or (current or {}).get("memory_mode") or "default"),
+        "leader_chat_id": str(data.get("leader_chat_id") or (current or {}).get("leader_chat_id") or ""),
+        "goal": str(data.get("goal") if data.get("goal") is not None else (current or {}).get("goal") or "")[:2000],
+        "status": str(data.get("status") or (current or {}).get("status") or ""),
         "created": (current or {}).get("created") or now,
         "updated": now,
     }

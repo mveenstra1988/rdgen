@@ -1302,6 +1302,41 @@ document.getElementById("keep-chat").addEventListener("click", async () => {
   await refreshChats();
 });
 
+document.getElementById("project-lead").addEventListener("click", async () => {
+  const out = document.getElementById("project-lead-out");
+  if (!state.projectId) return;
+  out.textContent = "De leider begint…";
+  const res = await fetch(`/api/projects/${state.projectId}/lead`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      goal: document.getElementById("project-goal").value,
+      allow_changes: document.getElementById("project-auto").checked,
+    }),
+  });
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  let lines = [];
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const parts = buf.split("\n\n");
+    buf = parts.pop() || "";
+    for (const part of parts) {
+      const line = part.split("\n").find((item) => item.startsWith("data:"));
+      if (!line) continue;
+      const event = JSON.parse(line.slice(5).trim());
+      if (event.type === "step") lines.push(event.text);
+      if (event.type === "done") lines.push(event.text || "");
+      if (event.type === "error") lines.push(event.text || "Mislukt.");
+      out.textContent = lines.join("\n");
+    }
+  }
+  await refreshChats();
+});
+
 document.getElementById("project-file").addEventListener("change", async (event) => {
   const file = event.target.files && event.target.files[0];
   if (!file || !state.projectId) return;

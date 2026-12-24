@@ -167,6 +167,11 @@
           <label class="ghost attach">Projectbestand<input id="project-file" type="file" hidden></label>
           <p id="project-files" class="hint"></p>
           <button id="project-save" class="primary" type="button">Project bewaren</button>
+          <textarea id="project-goal" rows="2" placeholder="Doel van het project"></textarea>
+          <label class="check"><input id="project-auto" type="checkbox"> Leider mag de werkmap wijzigen</label>
+          <button id="project-lead" class="primary" type="button">Project laten afronden</button>
+          <p class="hint">Eén leider verdeelt het werk over sub-agents en rondt het project zelf af. Andere gesprekken zien wat er al gebeurd is. Klantwerk en een gesprek zonder geschiedenis blijven erbuiten.</p>
+          <pre id="project-lead-out" class="output"></pre>
           <p id="project-msg" class="hint"></p>
         </aside>
         <aside class="card">

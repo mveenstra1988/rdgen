@@ -724,6 +724,28 @@ async def get_projects():
     return {"projects": projects.list_projects()}
 
 
+class LeadIn(BaseModel):
+    goal: str = Field(min_length=1)
+    allow_changes: bool = False
+
+
+@app.post("/api/projects/{project_id}/lead")
+async def lead_project(project_id: str, body: LeadIn):
+    from app import lead
+
+    if not projects.get_project(project_id):
+        raise HTTPException(404, "Project niet gevonden.")
+
+    async def events():
+        try:
+            async for event in lead.run_project(project_id, body.goal, allow_changes=body.allow_changes):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'text': str(exc)}, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
 @app.post("/api/projects")
 async def save_project(body: ProjectIn):
     payload = body.model_dump()
