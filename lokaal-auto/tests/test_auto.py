@@ -31,36 +31,34 @@ def test_short_question_prefers_local_and_code_prefers_cloud():
 
     models = [
         {"id": "lmstudio:qwen", "provider": "lmstudio", "model": "qwen", "label": "qwen", "local": True},
-        {"id": "anthropic:a:claude-sonnet-5-6", "provider": "anthropic", "model": "claude-sonnet-5-6", "label": "Claude", "local": False},
+        {"id": "claude_cli:local:sonnet", "provider": "claude_cli", "model": "sonnet", "label": "Claude", "local": False},
     ]
     short = plan("Hoi, hoe laat is het ongeveer?", models)
     code = plan("Schrijf een python functie die een bugfixt.", models)
     assert short["model"]["provider"] == "lmstudio"
-    assert code["model"]["provider"] == "anthropic"
+    assert code["model"]["provider"] == "claude_cli"
     assert short["model"]["id"] != code["model"]["id"]
     thanks = plan("Dank je", models, previous_user="Schrijf een python functie die een api bug oplost.")
     follow = plan("korter", models, previous_user="Schrijf een python functie die een api bug oplost.")
     assert thanks["model"]["provider"] == "lmstudio"
-    assert follow["model"]["provider"] == "anthropic"
+    assert follow["model"]["provider"] == "claude_cli"
 
 
-def test_same_chat_routes_each_question(client, home):
+def test_same_chat_routes_each_question(client, home, monkeypatch, tmp_path):
     lm = start_mock(19781, "Lokaal", "qwen-local")
-    cloud = start_mock(19782, "Claude", "claude-sonnet-5-6")
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    stub = bindir / "claude"
+    stub.write_text("#!/bin/sh\nprintf 'Claude abonnement antwoordt\\n'\n", encoding="utf-8")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bindir))
     try:
-        from app import settings
+        from app import providers, settings
 
         settings.update_settings({"lmstudio_url": "http://127.0.0.1:19781/v1"})
-        settings.add_account(
-            {
-                "provider": "openai_compat",
-                "label": "Claude test",
-                "api_key": "k1",
-                "base_url": "http://127.0.0.1:19782/v1",
-            }
-        )
-        from app import providers
-
+        data = settings.load()
+        data["use_cli"] = {"claude": True, "codex": False, "cursor": False, "gemini": False}
+        settings.save(data)
         providers.clear_catalog_cache()
         chat = client.post("/api/chats").json()
         first = client.post(
@@ -77,51 +75,17 @@ def test_same_chat_routes_each_question(client, home):
         answers = [m for m in saved["messages"] if m["role"] == "assistant"]
         assert len(answers) == 2
         assert answers[0]["route"]["provider"] == "lmstudio"
-        assert answers[1]["route"]["provider"] == "openai_compat"
+        assert answers[1]["route"]["provider"] == "claude_cli"
         assert "Lokaal antwoordt" in answers[0]["content"]
-        assert "Claude antwoordt" in answers[1]["content"]
+        assert "Claude abonnement antwoordt" in answers[1]["content"]
     finally:
         lm.shutdown()
-        cloud.shutdown()
 
 
-def test_second_key_takes_over_after_rate_limit(client):
-    bad = start_mock(19783, "Eerste", "gpt-6.2-sol", fail_keys={"bad"})
-    good = start_mock(19784, "Tweede", "gpt-6.2-sol")
-    try:
-        from app import providers, settings
-
-        settings.add_account(
-            {
-                "id": "one",
-                "provider": "openai",
-                "label": "Eerste",
-                "api_key": "bad",
-                "base_url": "http://127.0.0.1:19783/v1",
-            }
-        )
-        settings.add_account(
-            {
-                "id": "two",
-                "provider": "openai",
-                "label": "Tweede",
-                "api_key": "good",
-                "base_url": "http://127.0.0.1:19784/v1",
-            }
-        )
-        providers.clear_catalog_cache()
-        chat = client.post("/api/chats").json()
-        res = client.post(
-            f"/api/chats/{chat['id']}/messages",
-            json={"text": "Leg uit hoe een zoekmachine werkt en vergelijk twee bronnen.", "model": "auto"},
-        )
-        assert res.status_code == 200
-        saved = client.get(f"/api/chats/{chat['id']}").json()
-        answer = [m for m in saved["messages"] if m["role"] == "assistant"][-1]
-        assert "Tweede antwoordt" in answer["content"]
-    finally:
-        bad.shutdown()
-        good.shutdown()
+def test_keys_are_rejected(client):
+    res = client.post("/api/accounts", json={"provider": "openai", "label": "Nee", "api_key": "geheim"})
+    assert res.status_code == 400
+    assert "abonnementen" in res.json()["detail"]
 
 
 def test_phone_needs_pin(client, home):

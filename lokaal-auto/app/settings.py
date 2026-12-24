@@ -66,7 +66,7 @@ def public_settings() -> dict[str, Any]:
         "pin_set": bool(data.get("pin_hash")),
         "use_cli": data["use_cli"],
         "workspace": data.get("workspace") or "",
-        "accounts": [_public_account(a) for a in data["accounts"] if isinstance(a, dict)],
+        "accounts": [],
         "subscriptions": [_public_subscription(item) for item in data.get("subscriptions") or [] if isinstance(item, dict)],
     }
 
@@ -75,6 +75,7 @@ SUBSCRIPTION_ENV = {
     "claude": "CLAUDE_CONFIG_DIR",
     "codex": "CODEX_HOME",
     "gemini": "GEMINI_CLI_HOME",
+    "cursor": "CURSOR_CONFIG_DIR",
 }
 
 
@@ -82,8 +83,8 @@ def _public_subscription(item: dict[str, Any]) -> dict[str, Any]:
     provider = str(item.get("provider") or "")
     folder = str(item.get("config_dir") or "")
     env_name = SUBSCRIPTION_ENV.get(provider, "")
-    binary = {"claude": "claude", "codex": "codex", "gemini": "gemini"}.get(provider, "")
-    login = f"{env_name}={folder} {binary} login" if provider == "codex" else f"{env_name}={folder} {binary} auth login"
+    binary = {"claude": "claude", "codex": "codex", "gemini": "gemini", "cursor": "agent"}.get(provider, "")
+    login = f"{env_name}={folder} {binary} login" if provider in {"codex", "cursor"} else f"{env_name}={folder} {binary} auth login"
     if provider == "gemini":
         login = f"{env_name}={folder} gemini"
     return {
@@ -99,10 +100,8 @@ def add_subscription(payload: dict[str, Any]) -> dict[str, Any]:
     from app.paths import home
 
     provider = str(payload.get("provider") or "").strip()
-    if provider == "cursor":
-        raise ValueError("Een extra Cursor-abonnement koppel je met een extra Cursor API-sleutel.")
     if provider == "antigravity":
-        raise ValueError("Antigravity houdt één login per computer. Gebruik een extra Gemini API-sleutel of de Gemini CLI.")
+        raise ValueError("Antigravity houdt één login per computer. Een extra Gemini-abonnement gaat via de Gemini CLI.")
     if provider not in SUBSCRIPTION_ENV:
         raise ValueError("Dit abonnement kan niet apart worden gekoppeld.")
     data = load()
@@ -168,6 +167,7 @@ def update_settings(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def add_account(payload: dict[str, Any]) -> dict[str, Any]:
+    raise ValueError("Deze app gebruikt alleen abonnementen, geen sleutels.")
     provider = str(payload.get("provider") or "").strip()
     if provider not in PROVIDERS:
         raise ValueError("Onbekende aanbieder.")

@@ -106,7 +106,6 @@ async function refreshStatus() {
   for (const name of ["claude", "codex", "cursor"]) {
     if (cli[name]?.available) bits.push(name === "codex" ? "ChatGPT aan" : `${name} aan`);
   }
-  if ((data.accounts || []).length) bits.push(`${data.accounts.length} sleutel`);
   els.status.textContent = bits.join(" · ");
   const current = els.pick.value || "auto";
   els.pick.innerHTML = `<option value="auto">Auto</option>`;
@@ -125,21 +124,6 @@ function fillSettings(status) {
   document.getElementById("cli-state").textContent = ["claude", "codex", "cursor", "gemini", "antigravity"]
     .map((name) => `${name}: ${cli[name]?.detail || "onbekend"}`)
     .join(" · ");
-  const list = document.getElementById("acc-list");
-  list.innerHTML = "";
-  for (const acc of status.accounts || []) {
-    const li = document.createElement("li");
-    li.innerHTML = `<span>${acc.label} · ${acc.provider} · ${acc.api_key_preview || "geen sleutel"}</span>`;
-    const del = document.createElement("button");
-    del.type = "button";
-    del.textContent = "Weg";
-    del.addEventListener("click", async () => {
-      await api(`/api/accounts/${acc.id}`, { method: "DELETE" });
-      await refreshStatus();
-    });
-    li.appendChild(del);
-    list.appendChild(li);
-  }
   const subs = document.getElementById("sub-list");
   subs.innerHTML = "";
   for (const sub of status.subscriptions || []) {
@@ -211,20 +195,6 @@ document.getElementById("sub-add").addEventListener("click", async () => {
     }),
   });
   document.getElementById("sub-label").value = "";
-  await refreshStatus();
-});
-
-document.getElementById("acc-add").addEventListener("click", async () => {
-  await api("/api/accounts", {
-    method: "POST",
-    body: JSON.stringify({
-      provider: document.getElementById("acc-provider").value,
-      label: document.getElementById("acc-label").value,
-      api_key: document.getElementById("acc-key").value,
-      base_url: document.getElementById("acc-url").value,
-    }),
-  });
-  document.getElementById("acc-key").value = "";
   await refreshStatus();
 });
 

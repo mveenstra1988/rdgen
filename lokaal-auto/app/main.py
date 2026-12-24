@@ -27,7 +27,7 @@ async def lifespan(_app: FastAPI):
     await runtime.stop_server()
 
 
-app = FastAPI(title="Lokaal Auto", version="0.4.0", lifespan=lifespan)
+app = FastAPI(title="Lokaal Auto", version="0.5.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
 
 

@@ -48,52 +48,19 @@ def test_adopt_claude_skill_and_route(tmp_path, monkeypatch):
     assert "offerte" in skills.prompt_block("Maak een offerte")
 
 
-def test_gemini_account_answers_through_api(tmp_path, monkeypatch):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, fmt, *args):
-            return
+def test_gemini_api_key_is_not_used(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
+    from app import providers, settings
+    from app.main import app
 
-        def do_POST(self):
-            length = int(self.headers.get("Content-Length") or 0)
-            self.rfile.read(length)
-            chunk = {"candidates": [{"content": {"parts": [{"text": "Gemini zegt hallo"}]}}]}
-            body = f"data: {json.dumps(chunk)}\n\n".encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-    server = ThreadingHTTPServer(("127.0.0.1", 18791), Handler)
-    Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
-        from app import providers, settings
-        from app.main import app
-
-        data = settings.load()
-        data["use_cli"] = {"claude": False, "codex": False, "cursor": False, "gemini": False}
-        settings.save(data)
-        settings.add_account(
-            {
-                "provider": "gemini",
-                "label": "Gemini test",
-                "api_key": "g1",
-                "base_url": "http://127.0.0.1:18791",
-            }
-        )
-        providers.clear_catalog_cache()
-        client = TestClient(app)
-        chat = client.post("/api/chats").json()
-        models = client.get("/api/status").json()["models"]
-        gemini = next(m for m in models if m["provider"] == "gemini")
-        res = client.post(f"/api/chats/{chat['id']}/messages", json={"text": "Hoi", "model": gemini["id"]})
-        assert res.status_code == 200
-        saved = client.get(f"/api/chats/{chat['id']}").json()
-        answer = [m for m in saved["messages"] if m["role"] == "assistant"][-1]
-        assert "Gemini zegt hallo" in answer["content"]
-    finally:
-        server.shutdown()
+    data = settings.load()
+    data["use_cli"] = {"claude": False, "codex": False, "cursor": False, "gemini": False}
+    data["accounts"] = [{"id": "g", "provider": "gemini", "label": "Gemini", "api_key": "g1", "base_url": ""}]
+    settings.save(data)
+    providers.clear_catalog_cache()
+    client = TestClient(app)
+    models = client.get("/api/status").json()["models"]
+    assert not any(item["provider"] == "gemini" for item in models)
 
 
 def test_antigravity_subscription_uses_official_cli(tmp_path, monkeypatch):

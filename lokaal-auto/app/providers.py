@@ -174,84 +174,6 @@ async def catalog(force: bool = False) -> list[dict[str, Any]]:
                     "account_id": "lmstudio",
                 }
             )
-    for account in cfg.get("accounts") or []:
-        provider = account.get("provider")
-        key = account.get("api_key") or ""
-        if provider in {"openai", "openai_compat"} and (key or provider == "openai_compat"):
-            base = account.get("base_url") or (OPENAI_URL if provider == "openai" else "")
-            models = FALLBACK_MODELS["openai"] if provider == "openai" else []
-            if base and (force or provider == "openai_compat"):
-                try:
-                    listed = await _list_openai_models(base, key)
-                    if listed:
-                        models = _prefer_chat_models(listed)[:12]
-                except Exception:
-                    if provider == "openai_compat" and not models:
-                        models = ["default"]
-            for mid in models:
-                items.append(
-                    {
-                        "id": f"{provider}:{account.get('id')}:{mid}",
-                        "provider": provider,
-                        "model": mid,
-                        "label": f"{account.get('label')}: {mid}",
-                        "local": False,
-                        "account_id": account.get("id"),
-                    }
-                )
-        elif provider == "anthropic" and key:
-            base = account.get("base_url") or ANTHROPIC_URL
-            models = list(FALLBACK_MODELS["anthropic"])
-            if force:
-                try:
-                    listed = await _list_anthropic_models(base, key)
-                    if listed:
-                        models = listed[:12]
-                except Exception:
-                    pass
-            for mid in models:
-                items.append(
-                    {
-                        "id": f"anthropic:{account.get('id')}:{mid}",
-                        "provider": "anthropic",
-                        "model": mid,
-                        "label": f"{account.get('label')}: {mid}",
-                        "local": False,
-                        "account_id": account.get("id"),
-                    }
-                )
-        elif provider == "gemini" and key:
-            base = account.get("base_url") or GEMINI_URL
-            models = list(FALLBACK_MODELS["gemini"])
-            if force:
-                try:
-                    listed = await _list_gemini_models(base, key)
-                    if listed:
-                        models = listed[:12]
-                except Exception:
-                    pass
-            for mid in models:
-                items.append(
-                    {
-                        "id": f"gemini:{account.get('id')}:{mid}",
-                        "provider": "gemini",
-                        "model": mid,
-                        "label": f"{account.get('label')}: {mid}",
-                        "local": False,
-                        "account_id": account.get("id"),
-                    }
-                )
-        elif provider == "cursor" and key:
-            items.append(
-                {
-                    "id": f"cursor:{account.get('id')}:auto",
-                    "provider": "cursor",
-                    "model": "auto",
-                    "label": f"{account.get('label')}: Cursor",
-                    "local": False,
-                    "account_id": account.get("id"),
-                }
-            )
     cli = cli_status()
     if cli["claude"]["available"]:
         items.append(
@@ -302,13 +224,14 @@ async def catalog(force: bool = False) -> list[dict[str, Any]]:
         "claude": ("claude_cli", "sonnet", "claude"),
         "codex": ("codex_cli", "codex", "codex"),
         "gemini": ("gemini_cli", "auto", "gemini"),
+        "cursor": ("cursor_cli", "auto", "cursor"),
     }
     for sub in cfg_subs:
         spec = cli_for_sub.get(str(sub.get("provider") or ""))
         if not spec or not sub.get("config_dir"):
             continue
         provider, model, cli_name = spec
-        binary = {"claude": ["claude"], "codex": ["codex"], "gemini": ["gemini"]}[cli_name]
+        binary = {"claude": ["claude"], "codex": ["codex"], "gemini": ["gemini"], "cursor": ["agent", "cursor-agent"]}[cli_name]
         if not _cli_bin(binary):
             continue
         items.append(
@@ -398,9 +321,7 @@ async def stream_model(choice: dict[str, Any], messages: list[dict[str, str]]) -
             yield piece
         return
     if provider in {"openai", "openai_compat", "anthropic", "cursor", "gemini"}:
-        async for piece in _stream_with_accounts(choice, messages):
-            yield piece
-        return
+        raise RuntimeError("Deze app gebruikt alleen abonnementen, geen sleutels.")
     if provider in {"claude_cli", "codex_cli", "cursor_cli", "gemini_cli", "antigravity_cli"}:
         text = await _run_cli_chain(provider, choice, messages)
         yield text
@@ -586,6 +507,7 @@ async def _run_cli_chain(provider: str, choice: dict[str, Any], messages: list[d
         "claude_cli": "claude",
         "codex_cli": "codex",
         "gemini_cli": "gemini",
+        "cursor_cli": "cursor",
     }.get(provider)
     dirs: list[str | None] = []
     if choice.get("config_dir"):
@@ -622,6 +544,8 @@ async def _run_cli(
         env["CODEX_HOME"] = config_dir
     if config_dir and provider == "gemini_cli":
         env["GEMINI_CLI_HOME"] = config_dir
+    if config_dir and provider == "cursor_cli":
+        env["CURSOR_CONFIG_DIR"] = config_dir
     if provider == "claude_cli":
         binary = _cli_bin(["claude"])
         if not binary:
@@ -641,15 +565,11 @@ async def _run_cli(
         binary = _cli_bin(["gemini"])
         if not binary:
             raise RuntimeError("Gemini CLI niet gevonden.")
-        if api_key:
-            env["GEMINI_API_KEY"] = api_key
         argv = [binary, "-p", prompt]
     elif provider == "cursor_cli":
         binary = _cli_bin(["agent", "cursor-agent"])
         if not binary:
             raise RuntimeError("Cursor CLI niet gevonden.")
-        if api_key:
-            env["CURSOR_API_KEY"] = api_key
         argv = [binary, "-p", "--mode", "ask", "--output-format", "text"]
         if model and model != "auto":
             argv.extend(["--model", model])

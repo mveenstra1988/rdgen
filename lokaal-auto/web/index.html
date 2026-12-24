@@ -143,30 +143,13 @@
         <input id="workspace" placeholder="/Users/jij/project">
       </section>
       <section>
-        <h3>Sleutels</h3>
-        <p class="hint">Meerdere sleutels van dezelfde aanbieder mogen. Bij een limiet gaat de volgende verder. Een extra Cursor-abonnement gaat ook via een extra sleutel. Gemini gebruikt een sleutel uit Google AI Studio.</p>
-        <div class="row">
-          <select id="acc-provider">
-            <option value="anthropic">Claude API</option>
-            <option value="openai">ChatGPT API</option>
-            <option value="cursor">Cursor API-sleutel</option>
-            <option value="gemini">Gemini API</option>
-            <option value="openai_compat">Eigen adres</option>
-          </select>
-          <input id="acc-label" placeholder="Naam">
-        </div>
-        <input id="acc-key" type="password" placeholder="Sleutel">
-        <input id="acc-url" placeholder="Alleen nodig bij een eigen adres">
-        <button id="acc-add" type="button">Sleutel toevoegen</button>
-        <ul id="acc-list" class="plain"></ul>
-      </section>
-      <section>
-        <h3>Abonnement op deze computer</h3>
+        <h3>Abonnementen</h3>
+        <p class="hint">Alleen abonnementen. Log in met het officiële programma. De app vraagt geen sleutel en leest geen login uit.</p>
         <label class="check"><input id="cli-claude" type="checkbox" checked> Claude</label>
         <label class="check"><input id="cli-codex" type="checkbox" checked> ChatGPT</label>
         <label class="check"><input id="cli-cursor" type="checkbox" checked> Cursor</label>
         <label class="check"><input id="cli-gemini" type="checkbox" checked> Gemini</label>
-        <p class="hint">Een Gemini-abonnement loopt via Antigravity. Log één keer in met <code>agy</code>. Een API-sleutel blijft de open koppeling.</p>
+        <p class="hint">Een Gemini-abonnement loopt via Antigravity. Log één keer in met <code>agy</code>.</p>
         <p id="cli-state" class="hint"></p>
         <p class="hint">Nog een abonnement van dezelfde aanbieder krijgt een eigen map. Log daarna zelf in met het getoonde commando. De app leest die login niet uit.</p>
         <div class="row">
@@ -174,6 +157,7 @@
             <option value="claude">Claude</option>
             <option value="codex">ChatGPT</option>
             <option value="gemini">Gemini CLI</option>
+            <option value="cursor">Cursor</option>
           </select>
           <input id="sub-label" placeholder="Naam, bijvoorbeeld werk">
         </div>
