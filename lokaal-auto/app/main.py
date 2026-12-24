@@ -57,6 +57,7 @@ class ChatIn(BaseModel):
 
 class LocalIn(BaseModel):
     role: str = "chat"
+    model: str = ""
 
 
 class BotIn(BaseModel):
@@ -311,8 +312,35 @@ async def local_prepare():
 
 @app.post("/api/local/download")
 async def local_download(body: LocalIn):
+    if body.model.strip():
+        try:
+            return runtime.start_model_download(body.model)
+        except RuntimeError as exc:
+            raise HTTPException(400, str(exc)) from exc
     role = "code" if body.role == "code" else "chat"
     return runtime.start_download(role)
+
+
+@app.post("/api/local/load")
+async def local_load(body: LocalIn):
+    try:
+        result = await runtime.load_model(body.model)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("detail") or "Laden lukte niet.")
+    return result
+
+
+@app.post("/api/local/unload")
+async def local_unload(body: LocalIn):
+    try:
+        result = await runtime.unload_model(body.model)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("detail") or "Uit het geheugen halen lukte niet.")
+    return result
 
 
 @app.get("/api/local/jobs/{job_id}")

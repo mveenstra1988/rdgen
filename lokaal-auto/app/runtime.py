@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import re
 import shutil
+import threading
 import time
 from typing import Any
 
-from app.recommend import recommend
+from app.recommend import catalog_models, recommend
+
+MODEL_ID = re.compile(
+    r"^(https://huggingface\.co/[A-Za-z0-9._/-]+|[A-Za-z0-9._/-]+(?:@[A-Za-z0-9._-]+)?)$"
+)
 
 _jobs: dict[str, dict[str, Any]] = {}
 _owned_server = False
@@ -41,7 +48,39 @@ async def _run(args: list[str], timeout: float = 30) -> tuple[int, str]:
     return proc.returncode or 0, text
 
 
+def _json_items(text: str) -> list[Any]:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return []
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for key in ("models", "data"):
+            if isinstance(data.get(key), list):
+                return data[key]
+    return []
+
+
+def _model_key(item: Any) -> str:
+    if isinstance(item, str):
+        return item
+    if not isinstance(item, dict):
+        return ""
+    for key in ("modelKey", "key", "path", "identifier", "id"):
+        value = item.get(key)
+        if value:
+            return str(value)
+    return ""
+
+
 async def downloaded() -> list[str]:
+    code, text = await _run(["ls", "--json"], timeout=8)
+    if code == 0:
+        keys = [_model_key(item) for item in _json_items(text)]
+        keys = [key for key in keys if key]
+        if keys or text.strip() in {"[]", ""}:
+            return keys
     code, text = await _run(["ls"], timeout=8)
     if code != 0:
         return []
@@ -57,6 +96,18 @@ async def downloaded() -> list[str]:
 
 
 async def loaded() -> list[str]:
+    code, text = await _run(["ps", "--json"], timeout=8)
+    if code == 0:
+        keys = []
+        for item in _json_items(text):
+            if isinstance(item, dict):
+                key = str(item.get("modelKey") or item.get("identifier") or item.get("path") or "")
+            else:
+                key = str(item)
+            if key:
+                keys.append(key)
+        if keys or text.strip() in {"[]", ""}:
+            return keys
     code, text = await _run(["ps"], timeout=8)
     if code != 0:
         return list(_loaded.values())
@@ -149,18 +200,84 @@ async def warm() -> None:
         await load_role("code")
 
 
+def clean_model(raw: str) -> str:
+    model = (raw or "").strip()
+    if not MODEL_ID.match(model) or ".." in model:
+        raise RuntimeError("Kies een modelnaam uit de lijst, of plak een Hugging Face-link.")
+    return model
+
+
 def start_download(role: str) -> dict[str, Any]:
     job_id = f"{role}-{int(time.time())}"
     _jobs[job_id] = {"id": job_id, "role": role, "state": "bezig", "detail": "Download gestart."}
-    asyncio.create_task(_download_job(job_id, role))
+    threading.Thread(target=lambda: asyncio.run(_download_job(job_id, role)), daemon=True).start()
     return _jobs[job_id]
+
+
+def start_model_download(model: str) -> dict[str, Any]:
+    model = clean_model(model)
+    job_id = f"model-{int(time.time())}"
+    _jobs[job_id] = {"id": job_id, "model": model, "state": "bezig", "detail": "Download gestart."}
+    threading.Thread(target=lambda: asyncio.run(_download_model_job(job_id, model)), daemon=True).start()
+    return _jobs[job_id]
+
+
+async def _download_model_job(job_id: str, model: str) -> None:
+    args = ["get", model, "-y"]
+    if os.uname().machine == "arm64":
+        args.append("--mlx")
+    code, text = await _run(args, timeout=60 * 60)
+    if code != 0:
+        _jobs[job_id] = {"id": job_id, "model": model, "state": "fout", "detail": text[-500:] or "Download mislukt."}
+        return
+    loaded_now = await load_model(model)
+    _jobs[job_id] = {
+        "id": job_id,
+        "model": model,
+        "state": "klaar" if loaded_now.get("ok") else "fout",
+        "detail": loaded_now.get("detail") or text[-300:],
+    }
+
+
+async def load_model(model: str) -> dict[str, Any]:
+    model = clean_model(model)
+    await start_server()
+    names = await downloaded()
+    if not _has_model(names, model):
+        return {"ok": False, "detail": f"{model} is nog niet gedownload.", "need_download": True}
+    if not recommend()["load_both"]:
+        await _run(["unload", "--all"], timeout=20)
+        _loaded.clear()
+    ident = re.sub(r"[^A-Za-z0-9._-]+", "-", model.split("/")[-1])[:40] or "model"
+    code, text = await _run(["load", model, "--gpu", "max", "--identifier", ident, "-y"], timeout=180)
+    if code != 0:
+        return {"ok": False, "detail": text or "Laden lukte niet."}
+    _loaded[ident] = model
+    from app import providers
+
+    providers.clear_catalog_cache()
+    return {"ok": True, "detail": f"{model} geladen.", "identifier": ident}
+
+
+async def unload_model(model: str) -> dict[str, Any]:
+    model = clean_model(model)
+    code, text = await _run(["unload", model], timeout=30)
+    if code != 0:
+        return {"ok": False, "detail": text or "Uit het geheugen halen lukte niet."}
+    for key, value in list(_loaded.items()):
+        if model in {key, value} or model.split("/")[-1] in value:
+            _loaded.pop(key, None)
+    from app import providers
+
+    providers.clear_catalog_cache()
+    return {"ok": True, "detail": f"{model} is uit het geheugen."}
 
 
 async def _download_job(job_id: str, role: str) -> None:
     rec = recommend()
     target = rec["code"] if role == "code" else rec["chat"]
-    args = ["get", target["download"]]
-    if recommend() and os.uname().machine == "arm64":
+    args = ["get", target["download"], "-y"]
+    if os.uname().machine == "arm64":
         args.append("--mlx")
     code, text = await _run(args, timeout=60 * 60)
     if code != 0:
@@ -184,12 +301,42 @@ async def snapshot() -> dict[str, Any]:
     runtime = bool(lms_bin())
     names = await downloaded() if runtime else []
     live = await loaded() if runtime else []
+    memory = float(rec.get("memory_gb") or 0)
+    library = []
+    seen = set()
+    for item in catalog_models():
+        seen.add(item["id"])
+        library.append(
+            {
+                **item,
+                "fits": memory > float(item["from_gb"]) if item["from_gb"] else True,
+                "recommended": item["id"] in {rec["chat"]["model"], rec["code"]["model"]},
+                "downloaded": _has_model(names, item["id"]),
+                "loaded": _has_model(live, item["id"]),
+            }
+        )
+    for name in names:
+        if any(_has_model([name], item["id"]) for item in library):
+            continue
+        library.append(
+            {
+                "id": name,
+                "label": name.split("/")[-1],
+                "role": "eigen",
+                "from_gb": 0,
+                "fits": True,
+                "recommended": False,
+                "downloaded": True,
+                "loaded": _has_model(live, name),
+            }
+        )
     return {
         "runtime": runtime,
         "server": await server_online(),
         "recommend": rec,
         "downloaded": names,
         "loaded": live,
+        "library": library,
         "chat_ready": _has_model(names, rec["chat"]["model"]),
         "code_ready": _has_model(names, rec["code"]["model"]),
         "jobs": list(_jobs.values())[-6:],

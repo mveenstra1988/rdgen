@@ -78,6 +78,26 @@ def _label(model: str, quant: str) -> str:
     return f"{name} ({quant})"
 
 
+def catalog_models() -> list[dict[str, Any]]:
+    seen: dict[str, dict[str, Any]] = {}
+    previous = 0
+    for limit, chat, code, _chat_rule, _code_rule in TABLE:
+        floor = 128 if limit >= 10_000 else previous
+        for role, model in (("chat", chat), ("code", code)):
+            item = seen.get(model)
+            if item is None:
+                seen[model] = {
+                    "id": model,
+                    "label": model.split("/")[-1],
+                    "role": role,
+                    "from_gb": floor,
+                }
+            elif item["role"] != role:
+                item["role"] = "chat en code"
+        previous = 0 if limit >= 10_000 else limit
+    return list(seen.values())
+
+
 def role_for_model(model_id: str, rec: dict[str, Any] | None = None) -> str:
     rec = rec or recommend()
     low = model_id.lower()

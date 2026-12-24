@@ -105,6 +105,15 @@
           <p id="machine-line">Deze Mac wordt bekeken.</p>
         </div>
         <div class="cards" id="model-cards"></div>
+        <div class="hero">
+          <h2>Alle modellen</h2>
+          <p>Kies een model uit de lijst, of zoek op naam. Downloaden en laden gebeurt via de lokale runtime van LM Studio.</p>
+        </div>
+        <div class="row">
+          <input id="model-search" placeholder="Zoek een model, of plak een Hugging Face-link">
+          <button id="model-download-search" class="primary" type="button">Downloaden</button>
+        </div>
+        <div id="model-list" class="model-list"></div>
         <p id="model-note" class="hint"></p>
         <button id="prepare-models" class="primary" type="button">Server starten en geladen modellen klaarzetten</button>
       </section>

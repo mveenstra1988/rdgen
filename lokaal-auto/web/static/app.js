@@ -613,7 +613,87 @@ async function loadModels() {
   document.getElementById("model-note").textContent = data.runtime
     ? (data.server ? "De modelserver draait." : "De modelserver staat uit.")
     : "De lokale modelruntime ontbreekt nog. Installeer LM Studio één keer. Daarna downloadt en start Lokaal Auto de modellen zelf.";
+  renderLibrary(data);
 }
+
+function renderLibrary(data) {
+  const box = document.getElementById("model-list");
+  const query = (document.getElementById("model-search").value || "").trim().toLowerCase();
+  box.innerHTML = "";
+  const rows = (data.library || []).filter((item) => {
+    const hay = `${item.id} ${item.label}`.toLowerCase();
+    return !query || hay.includes(query);
+  });
+  if (!rows.length) {
+    box.textContent = query ? "Geen model in de lijst. Je kunt deze naam wel downloaden." : "Nog geen modellen.";
+    return;
+  }
+  for (const item of rows) {
+    const row = document.createElement("article");
+    row.className = "card model-row";
+    const status = item.loaded ? "Geladen." : item.downloaded ? "Op schijf." : "Nog niet gedownload.";
+    const fit = item.fits ? "Past bij dit geheugen." : `Vraagt meer geheugen, vanaf ${item.from_gb} GB.`;
+    const pick = item.recommended ? " Aanbevolen." : "";
+    row.innerHTML = `<div><strong>${item.label}</strong><p class="hint">${item.id} · ${status} ${fit}${pick}</p></div>`;
+    const actions = document.createElement("div");
+    actions.className = "row";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = item.downloaded && !item.loaded ? "primary" : "ghost";
+    if (item.loaded) {
+      btn.textContent = "Uit geheugen";
+      btn.addEventListener("click", () => modelAction("/api/local/unload", item.id, btn));
+    } else if (item.downloaded) {
+      btn.textContent = "Laden";
+      btn.addEventListener("click", () => modelAction("/api/local/load", item.id, btn));
+    } else {
+      btn.textContent = "Downloaden";
+      btn.addEventListener("click", () => downloadModel(item.id, btn));
+    }
+    actions.appendChild(btn);
+    row.appendChild(actions);
+    box.appendChild(row);
+  }
+}
+
+async function modelAction(path, model, btn) {
+  btn.disabled = true;
+  try {
+    const result = await api(path, { method: "POST", body: JSON.stringify({ model }) });
+    document.getElementById("model-note").textContent = result.detail || "";
+  } catch (e) {
+    document.getElementById("model-note").textContent = e.message;
+  }
+  await loadModels();
+}
+
+async function downloadModel(model, btn) {
+  btn.disabled = true;
+  btn.textContent = "Bezig…";
+  try {
+    const job = await api("/api/local/download", { method: "POST", body: JSON.stringify({ model }) });
+    for (let i = 0; i < 600; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const state = await api(`/api/local/jobs/${job.id}`);
+      btn.textContent = state.detail || state.state;
+      if (state.state !== "bezig") break;
+    }
+  } catch (e) {
+    document.getElementById("model-note").textContent = e.message;
+  }
+  await loadModels();
+}
+
+document.getElementById("model-search").addEventListener("input", async () => {
+  const data = await api("/api/local");
+  renderLibrary(data);
+});
+
+document.getElementById("model-download-search").addEventListener("click", async () => {
+  const model = document.getElementById("model-search").value.trim();
+  if (!model) return;
+  await downloadModel(model, document.getElementById("model-download-search"));
+});
 
 document.getElementById("prepare-models").addEventListener("click", async () => {
   await api("/api/local/prepare", { method: "POST", body: "{}" });

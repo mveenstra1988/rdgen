@@ -51,7 +51,7 @@ chmod +x start.sh
 
 Open [http://127.0.0.1:8788](http://127.0.0.1:8788).
 
-In LM Studio: Developer, server starten, en een model laden.
+Op het tabblad Modellen kies je een model uit de lijst, of je zoekt op naam. Downloaden, laden en uit het geheugen halen gebeurt daarna in de app. LM Studio zelf hoef je één keer te installeren.
 
 ## Telefoon
 
