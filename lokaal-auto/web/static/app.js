@@ -164,6 +164,7 @@ async function refreshProjects() {
   const chosen = (data.projects || []).find((item) => item.id === current);
   const card = document.getElementById("project-card");
   card.hidden = !chosen;
+  if (chosen) card.open = true;
   if (chosen) {
     document.getElementById("project-name").value = chosen.name || "";
     document.getElementById("project-instructions").value = chosen.instructions || "";
@@ -338,9 +339,66 @@ document.getElementById("project-save").addEventListener("click", async () => {
   }
 });
 
+const appShell = document.querySelector(".app");
+if (localStorage.getItem("vit-rail") === "dicht") appShell.classList.add("rail-collapsed");
+
 document.getElementById("toggle-rail").addEventListener("click", () => {
-  els.rail.classList.toggle("open");
+  if (window.matchMedia("(max-width: 800px)").matches) {
+    els.rail.classList.toggle("open");
+    return;
+  }
+  const collapsed = appShell.classList.toggle("rail-collapsed");
+  localStorage.setItem("vit-rail", collapsed ? "dicht" : "open");
 });
+
+const TIPS = {
+  "new-chat": "Start een leeg gesprek.",
+  "chat-search": "Zoek in de titels en de tekst van gesprekken.",
+  "project-pick": "Koppel het gesprek aan een project.",
+  "project-new": "Maak een project met eigen instructies.",
+  "open-settings": "Werkmap, geheugen, aanpassingen, abonnementen en telefoon.",
+  "toggle-rail": "Klap het menu in of uit.",
+  "model-pick": "Auto kiest per vraag. Je kunt ook één model vastzetten.",
+  "work-mode": "Chat antwoordt alleen. Plan kijkt eerst. Agent mag werken als wijzigingen aan staan.",
+  "pick-file": "Neem een bestand uit de werkmap mee.",
+  voice: "Zet spreken om in tekst.",
+  "customer-work": "Klantwerk blijft gescheiden. Je ziet eerst wat er naar de AI gaat.",
+  "allow-changes": "Zet dit aan als de chat bestanden mag aanpassen.",
+  "help-chat": "Open de uitleg over de chat.",
+  "task-ticket": "Maak een ticket met diagnose, klantantwoord en volgende controle.",
+  "task-storing": "Maak een storingskaart en een korte checklist.",
+  "task-offerte": "Maak een oplevering en offerte.",
+  "task-handover": "Maak een overdracht voor een collega.",
+  "speak-answer": "Lees het laatste antwoord voor.",
+  "make-image": "Maak een beeld bij de tekst in het invoerveld.",
+  talk: "Voer een gesproken gesprek.",
+  "style-pick": "Kies hoe het antwoord geschreven wordt.",
+  "permission-pick": "Kies of de chat eerst vraagt, alleen plant, of mag wijzigen.",
+  "tone-pick": "Kies een gewone, directe of luchtige toon.",
+  "companion-pick": "Kies een lokale metgezel met eigen geheugen.",
+  "research-on": "Zoek bronnen en maak een verslag.",
+  "thinking-on": "Laat het model eerst nadenken.",
+  "incognito-on": "Bewaar dit gesprek niet bij de andere gesprekken.",
+  "study-on": "Geef hints in plaats van meteen het hele antwoord.",
+  "search-on": "Zoek op internet bij deze vraag.",
+  "deepsearch-on": "Zoek op internet en op X.",
+  "together-on": "Laat meerdere modellen antwoorden.",
+  "regen-answer": "Maak het laatste antwoord opnieuw.",
+  "copy-answer": "Kopieer het laatste antwoord.",
+  "archive-chat": "Haal dit gesprek uit de lijst.",
+  "keep-chat": "Bewaar een tijdelijk gesprek.",
+  "make-video": "Maak een kort filmpje van een beeld.",
+  "stop-speak": "Stop het voorlezen.",
+  "save-skill": "Bewaar de laatste vraag als skill.",
+  input: "Typ een vraag. Typ / voor de commando's.",
+  "project-lead": "Laat de projectleider het doel zelf afronden.",
+  "project-auto": "Sta de leider toe om bestanden in de werkmap te wijzigen.",
+  "help-search": "Zoek een onderdeel in de handleiding.",
+};
+for (const [id, text] of Object.entries(TIPS)) {
+  const node = document.getElementById(id);
+  if (node) node.title = text;
+}
 
 document.getElementById("open-settings").addEventListener("click", async () => {
   await loadSettingsForm();
@@ -748,7 +806,7 @@ function listenOnce() {
 function showView(name) {
   for (const view of document.querySelectorAll(".view")) view.hidden = view.id !== `view-${name}`;
   for (const btn of document.querySelectorAll(".modes button")) btn.classList.toggle("active", btn.dataset.view === name);
-  const titles = { chat: "Chat", models: "Modellen", bots: "Bots", import: "Importeren", skills: "Skills", editor: "Editor" };
+  const titles = { chat: "Chat", models: "Modellen", bots: "Bots", import: "Importeren", skills: "Skills", editor: "Editor", help: "Handleiding" };
   els.title.textContent = titles[name] || "Chat";
   document.getElementById("model-wrap").hidden = name !== "chat";
   document.getElementById("new-chat").hidden = name !== "chat";

@@ -34,6 +34,7 @@
         <button type="button" data-view="import">Importeren</button>
         <button type="button" data-view="skills">Skills</button>
         <button type="button" data-view="editor">Editor</button>
+        <button type="button" data-view="help">Handleiding</button>
       </nav>
       <button id="new-chat" class="primary" type="button">Nieuwe chat</button>
       <input id="chat-search" placeholder="Zoek in gesprekken">
@@ -62,7 +63,7 @@
         <div id="thread" class="thread" aria-live="polite">
           <div class="empty">
             <h2>Waar wil je aan werken?</h2>
-            <p>Auto kiest per vraag het model. Je kunt bijlagen meesturen, laten zoeken en dingen laten onthouden. Met een werkmap gebruiken Claude, ChatGPT en Cursor hun eigen bestands- en opdrachttools.</p>
+            <p>Auto kiest per vraag het model. Zet Wijzigingen toestaan aan als de chat bestanden mag aanpassen. De volledige uitleg staat bij Handleiding.</p>
           </div>
         </div>
         <div class="composer-tools">
@@ -77,59 +78,70 @@
           <button id="voice" class="ghost" type="button">Spreken</button>
           <label class="check"><input id="customer-work" type="checkbox"> Klantwerk</label>
           <label class="check"><input id="allow-changes" type="checkbox"> Wijzigingen toestaan</label>
-          <button id="task-ticket" class="ghost" type="button">Ticket</button>
-          <button id="task-storing" class="ghost" type="button">Storing</button>
-          <button id="task-offerte" class="ghost" type="button">Offerte</button>
-          <button id="task-handover" class="ghost" type="button">Overdracht</button>
-          <button id="speak-answer" class="ghost" type="button">Voorlezen</button>
-          <button id="make-image" class="ghost" type="button">Beeld maken</button>
-          <button id="talk" class="ghost" type="button">Gesprek</button>
-          <label>Stijl
-            <select id="style-pick">
-              <option value="gewoon">Gewoon</option>
-              <option value="kort">Kort</option>
-              <option value="uitleg">Uitleg</option>
-              <option value="formeel">Formeel</option>
-              <option value="eigen">Eigen</option>
-            </select>
-          </label>
-          <label>Rechten
-            <select id="permission-pick">
-              <option value="vragen">Eerst vragen</option>
-              <option value="plan">Alleen plan</option>
-              <option value="wijzigingen">Wijzigingen</option>
-            </select>
-          </label>
-          <label class="check"><input id="research-on" type="checkbox"> Onderzoek</label>
-          <label class="check"><input id="thinking-on" type="checkbox"> Nadenken</label>
-          <label class="check"><input id="incognito-on" type="checkbox"> Zonder geschiedenis</label>
-          <label class="check"><input id="study-on" type="checkbox"> Studiemodus</label>
-          <button id="regen-answer" class="ghost" type="button">Opnieuw</button>
-          <button id="copy-answer" class="ghost" type="button">Antwoord kopiëren</button>
-          <button id="archive-chat" class="ghost" type="button">Archiveren</button>
-          <button id="keep-chat" class="ghost" type="button">Gesprek bewaren</button>
-          <label class="check"><input id="search-on" type="checkbox"> Zoeken</label>
-          <label class="check"><input id="deepsearch-on" type="checkbox"> DeepSearch</label>
-          <label class="check"><input id="together-on" type="checkbox"> Samen</label>
-          <label>Toon
-            <select id="tone-pick">
-              <option value="gewoon">Gewoon</option>
-              <option value="direct">Direct</option>
-              <option value="luchtig">Luchtig</option>
-            </select>
-          </label>
-          <label>Metgezel
-            <select id="companion-pick">
-              <option value="">Geen</option>
-              <option value="rustig">Rustig</option>
-              <option value="direct">Direct</option>
-              <option value="vrolijk">Vrolijk</option>
-            </select>
-          </label>
-          <button id="make-video" class="ghost" type="button">Video maken</button>
-          <button id="stop-speak" class="ghost" type="button">Stop voorlezen</button>
-          <button id="save-skill" class="ghost" type="button">Bewaar als skill</button>
+          <button id="help-chat" class="ghost help-jump" type="button" data-help-target="help-chat">Uitleg</button>
         </div>
+        <details class="fold">
+          <summary>Meer opties</summary>
+          <p class="hint">Deze opties gelden voor de volgende vraag. Laat ze dicht als je ze niet nodig hebt.</p>
+          <div class="tool-grid">
+            <button id="task-ticket" class="ghost" type="button">Ticket</button>
+            <button id="task-storing" class="ghost" type="button">Storing</button>
+            <button id="task-offerte" class="ghost" type="button">Offerte</button>
+            <button id="task-handover" class="ghost" type="button">Overdracht</button>
+            <button id="speak-answer" class="ghost" type="button">Voorlezen</button>
+            <button id="make-image" class="ghost" type="button">Beeld maken</button>
+            <button id="talk" class="ghost" type="button">Gesprek</button>
+            <button id="regen-answer" class="ghost" type="button">Opnieuw</button>
+            <button id="copy-answer" class="ghost" type="button">Antwoord kopiëren</button>
+            <button id="archive-chat" class="ghost" type="button">Archiveren</button>
+            <button id="keep-chat" class="ghost" type="button">Gesprek bewaren</button>
+            <button id="make-video" class="ghost" type="button">Video maken</button>
+            <button id="stop-speak" class="ghost" type="button">Stop voorlezen</button>
+            <button id="save-skill" class="ghost" type="button">Bewaar als skill</button>
+          </div>
+          <div class="tool-grid tool-selects">
+            <label>Stijl
+              <select id="style-pick">
+                <option value="gewoon">Gewoon</option>
+                <option value="kort">Kort</option>
+                <option value="uitleg">Uitleg</option>
+                <option value="formeel">Formeel</option>
+                <option value="eigen">Eigen</option>
+              </select>
+            </label>
+            <label>Rechten
+              <select id="permission-pick">
+                <option value="vragen">Eerst vragen</option>
+                <option value="plan">Alleen plan</option>
+                <option value="wijzigingen">Wijzigingen</option>
+              </select>
+            </label>
+            <label>Toon
+              <select id="tone-pick">
+                <option value="gewoon">Gewoon</option>
+                <option value="direct">Direct</option>
+                <option value="luchtig">Luchtig</option>
+              </select>
+            </label>
+            <label>Metgezel
+              <select id="companion-pick">
+                <option value="">Geen</option>
+                <option value="rustig">Rustig</option>
+                <option value="direct">Direct</option>
+                <option value="vrolijk">Vrolijk</option>
+              </select>
+            </label>
+          </div>
+          <div class="tool-grid">
+            <label class="check"><input id="research-on" type="checkbox"> Onderzoek</label>
+            <label class="check"><input id="thinking-on" type="checkbox"> Nadenken</label>
+            <label class="check"><input id="incognito-on" type="checkbox"> Zonder geschiedenis</label>
+            <label class="check"><input id="study-on" type="checkbox"> Studiemodus</label>
+            <label class="check"><input id="search-on" type="checkbox"> Zoeken</label>
+            <label class="check"><input id="deepsearch-on" type="checkbox"> DeepSearch</label>
+            <label class="check"><input id="together-on" type="checkbox"> Samen</label>
+          </div>
+        </details>
         <p id="video-note" class="hint"></p>
         <video id="made-video" controls hidden></video>
         <div id="slash-menu" class="slash-menu" hidden></div>
@@ -154,8 +166,8 @@
             <button id="artifact-save" class="ghost" type="button">Bewaren</button>
           </div>
         </aside>
-        <aside id="project-card" class="card" hidden>
-          <h3>Project</h3>
+        <details id="project-card" class="card fold" hidden>
+          <summary>Project</summary>
           <input id="project-name" placeholder="Naam van het project">
           <textarea id="project-instructions" rows="3" placeholder="Instructies die bij elk gesprek in dit project horen"></textarea>
           <label>Geheugen van dit project
@@ -173,9 +185,9 @@
           <p class="hint">Eén leider geeft de sub-agents opdrachten en rondt het project zelf af. Andere gesprekken zien wat er al gebeurd is. Klantwerk en een gesprek zonder geschiedenis blijven erbuiten.</p>
           <pre id="project-lead-out" class="output"></pre>
           <p id="project-msg" class="hint"></p>
-        </aside>
-        <aside class="card">
-          <h3>Taken</h3>
+        </details>
+        <details class="card fold">
+          <summary>Taken</summary>
           <p class="hint">Een taak start vanzelf zolang deze app open is. Hij kijkt eerst, en wijzigt niets.</p>
           <input id="task-text" placeholder="Wat moet er gebeuren?">
           <div class="row">
@@ -184,12 +196,12 @@
             <button id="task-save" class="ghost" type="button">Taak plannen</button>
           </div>
           <ul id="task-list" class="plain"></ul>
-        </aside>
-        <aside class="card">
-          <h3>Bibliotheek</h3>
+        </details>
+        <details class="card fold">
+          <summary>Bibliotheek</summary>
           <p class="hint">Bijlagen en gemaakte beelden van deze app.</p>
           <ul id="library-list" class="plain"></ul>
-        </aside>
+        </details>
       </section>
 
       <section id="view-models" class="view panel" hidden>
@@ -357,6 +369,15 @@
         <p id="skills-msg" class="hint"></p>
         <div class="cards" id="skill-cards"></div>
       </section>
+
+      <section id="view-help" class="view panel" hidden>
+        <div class="hero">
+          <h2>Handleiding</h2>
+          <p>Hier staat hoe VIT AI system werkt. Klap een onderdeel open, of zoek op een woord.</p>
+        </div>
+        <input id="help-search" placeholder="Zoek in de handleiding">
+        <div id="help-body" class="help-body"></div>
+      </section>
     </main>
   </div>
 
@@ -432,6 +453,7 @@
     </div>
   </dialog>
 
+  <script src="/static/help.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
