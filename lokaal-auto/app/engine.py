@@ -62,6 +62,13 @@ async def answer_turn(
     text = (text or "").strip()
     if not text:
         raise RuntimeError("Typ eerst een vraag.")
+    steps: list[str] = []
+
+    def step(text_step: str) -> dict[str, Any]:
+        steps.append(text_step)
+        return {"type": "step", "text": text_step}
+
+    yield step("Vraag ontvangen.")
     notes = []
     for item in attachments or []:
         name = str(item.get("name") or "bestand")[:120]
@@ -69,6 +76,7 @@ async def answer_turn(
         notes.append(f"Bijlage {name}:\n{body}" if body else f"Bijlage {name}: geen leesbare tekst.")
     if notes:
         text = text + "\n\n" + "\n\n".join(notes)
+        yield step(f"{len(notes)} bijlage gelezen.")
     chat.setdefault("messages", []).append({"id": uuid.uuid4().hex[:10], "role": "user", "content": text})
     if chat.get("title") in {None, "", "Nieuwe chat"}:
         chat["title"] = text[:48]
@@ -77,13 +85,29 @@ async def answer_turn(
     from app.intent import classify
 
     intent = classify(text, _previous_user(chat))
+    yield step(f"Soort vraag: {intent.reason}.")
     if runtime.lms_bin():
-        yield {"type": "status", "text": "Lokaal model klaarzetten."}
+        yield step("Lokaal model klaarzetten.")
         await runtime.ensure_for_intent(intent.kind)
 
     models = await providers.catalog(force=True)
-    decision = router.plan(text, models, _previous_user(chat), pinned)
+    try:
+        decision = router.plan(text, models, _previous_user(chat), pinned)
+    except RuntimeError as exc:
+        yield step(str(exc))
+        message = {
+            "id": uuid.uuid4().hex[:10],
+            "role": "assistant",
+            "content": str(exc),
+            "route": {"reason": str(exc), "model_label": "", "steps": steps},
+            "steps": steps,
+        }
+        chat["messages"].append(message)
+        store.save_chat(chat)
+        yield {"type": "done", "message": message, "chat": {"id": chat["id"], "title": chat["title"]}}
+        return
     yield {"type": "route", "route": _public_route(decision)}
+    yield step(f"Auto koos {decision['model'].get('label')}.")
 
     workspace = (settings_mod.load().get("workspace") or "").strip()
     history = _history(chat, workspace, text)
@@ -92,7 +116,9 @@ async def answer_turn(
     history, privacy = prepare(history)
     scrambler = privacy.get("scrambler")
     if privacy["redacted"]:
-        yield {"type": "privacy", "text": "Privacyfilter versleutelde: " + ", ".join(privacy["redacted"]) + ". In het antwoord komt het terug."}
+        yield step("Privacyfilter versleutelde: " + ", ".join(privacy["redacted"]) + ".")
+    else:
+        yield step("Privacyfilter vond geen klantgegevens.")
     errors: list[str] = []
     draft = ""
     used = decision["model"]
@@ -100,8 +126,13 @@ async def answer_turn(
     for choice in chain:
         try:
             draft = ""
+            yield step(f"{choice.get('label')} is bezig.")
+            saw_text = False
             async for piece in providers.stream_model(choice, history):
                 draft += piece
+                if not saw_text:
+                    saw_text = True
+                    yield step("Antwoord komt binnen.")
                 yield {"type": "replace", "text": restore(draft, scrambler)}
             draft = restore(draft.strip(), scrambler)
             if not draft:
@@ -111,9 +142,10 @@ async def answer_turn(
         except Exception as exc:
             errors.append(f"{choice.get('label')}: {exc}")
             draft = ""
-            yield {"type": "retry", "text": f"{choice.get('label')} lukte niet, volgende model."}
+            yield step(f"{choice.get('label')} lukte niet. Volgende model.")
     if not draft:
-        raise RuntimeError("Geen model gaf antwoord. " + " | ".join(errors[-3:]))
+        draft = "Geen model gaf antwoord. " + " | ".join(errors[-3:])
+        yield step(draft)
 
     if workspace or "TOOL " in draft:
         from app.paths import home as app_home
@@ -128,7 +160,7 @@ async def answer_turn(
                 if not workspace and name not in {"web_search", "remember"}:
                     results.append(f"{name}: Kies eerst een werkmap.")
                     continue
-                yield {"type": "tool", "text": f"{name}"}
+                yield step(f"Stap: {name}.")
                 try:
                     output = tools.run_tool(root, name, payload)
                 except Exception as exc:
@@ -137,6 +169,7 @@ async def answer_turn(
             history.append({"role": "assistant", "content": scrambler.scramble(draft) if scrambler else draft})
             tool_text = "Tooluitslag:\n" + "\n\n".join(results)
             history.append({"role": "user", "content": scrambler.scramble(tool_text) if scrambler else tool_text})
+            yield step("Tooluitslag gaat terug naar het model.")
             draft = restore(await _collect(used, history), scrambler)
             yield {"type": "replace", "text": draft}
 
@@ -145,7 +178,7 @@ async def answer_turn(
     if cfg.get("quality_review") and decision.get("intent") in {"code", "research", "design"}:
         reviewer = next((m for m in chain if m.get("id") != used.get("id") and not m.get("local")), None)
         if reviewer:
-            yield {"type": "review", "text": f"Nakijken met {reviewer.get('label')}."}
+            yield step(f"Nakijken met {reviewer.get('label')}.")
             prompt = (
                 "Hier is een vraag en een conceptantwoord. "
                 "Als het concept klopt, geef het concept ongewijzigd terug. "
@@ -171,13 +204,18 @@ async def answer_turn(
     route["provider"] = used.get("provider")
     if used.get("id") != decision["model"].get("id"):
         route["reason"] = f"Eerste keuze lukte niet. Daarna: {used.get('label')}."
+    if privacy.get("redacted"):
+        yield step("Versleutelde gegevens zijn in het antwoord teruggezet.")
+    yield step("Klaar.")
     if review_note:
         route["review"] = review_note
+    route["steps"] = steps
     message = {
         "id": uuid.uuid4().hex[:10],
         "role": "assistant",
         "content": draft,
         "route": route,
+        "steps": steps,
     }
     chat["messages"].append(message)
     store.save_chat(chat)

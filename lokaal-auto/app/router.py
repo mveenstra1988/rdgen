@@ -65,7 +65,7 @@ def plan(text: str, models: list[dict[str, Any]], previous_user: str | None = No
     if pinned and pinned != "auto":
         chosen = next((m for m in models if m["id"] == pinned), None)
         if not chosen:
-            raise RuntimeError("Dat model is nu niet beschikbaar.")
+            raise RuntimeError("Dat model is nu niet beschikbaar. De vraag gaat naar een ander model.")
         return {
             "mode": "vast",
             "intent": intent.kind,
@@ -75,7 +75,7 @@ def plan(text: str, models: list[dict[str, Any]], previous_user: str | None = No
             "review": False,
         }
     if not models:
-        raise RuntimeError("Geen model beschikbaar. Start LM Studio of koppel een sleutel.")
+        raise RuntimeError("Geen model beschikbaar. Start LM Studio of log in bij een abonnement.")
     ranked = sorted(models, key=lambda m: _score(m, intent), reverse=True)
     chosen = ranked[0]
     reason = f"Auto koos dit voor een {intent.reason}."

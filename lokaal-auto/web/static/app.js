@@ -62,10 +62,20 @@ function addMessage(msg) {
   const route = msg.route
     ? `<p class="route">${msg.route.reason || ""} ${msg.route.model_label ? "· " + msg.route.model_label : ""}${msg.route.review ? " · " + msg.route.review : ""}</p>`
     : "";
-  wrap.innerHTML = `${route}<div class="bubble">${renderMarkdown(msg.content || "")}</div>`;
+  wrap.innerHTML = `${route}<ol class="steps"></ol><div class="bubble">${renderMarkdown(msg.content || "")}</div>`;
+  const steps = msg.steps || msg.route?.steps || [];
+  for (const step of steps) addStep(wrap, step);
   els.thread.appendChild(wrap);
   els.thread.scrollTop = els.thread.scrollHeight;
   return wrap;
+}
+
+function addStep(wrap, text) {
+  const list = wrap.querySelector(".steps");
+  if (!list || !text) return;
+  const item = document.createElement("li");
+  item.textContent = text;
+  list.appendChild(item);
 }
 
 async function refreshChats() {
@@ -276,11 +286,11 @@ document.getElementById("composer").addEventListener("submit", async (event) => 
         const line = part.split("\n").find((l) => l.startsWith("data:"));
         if (!line) continue;
         const event = JSON.parse(line.slice(5).trim());
-        if (event.type === "route") {
-          routeEl.textContent = `${event.route.reason} · ${event.route.model_label}`;
-        } else if (event.type === "privacy") {
-          routeEl.dataset.privacy = event.text;
+        if (event.type === "step") {
+          addStep(pending, event.text);
           routeEl.textContent = event.text;
+        } else if (event.type === "route") {
+          routeEl.textContent = `${event.route.reason} · ${event.route.model_label}`;
         } else if (event.type === "token") {
           answer += event.text;
           bubble.innerHTML = renderMarkdown(answer);
@@ -288,14 +298,16 @@ document.getElementById("composer").addEventListener("submit", async (event) => 
           answer = event.text;
           bubble.innerHTML = renderMarkdown(answer);
         } else if (event.type === "retry" || event.type === "review" || event.type === "status" || event.type === "tool" || event.type === "privacy") {
+          addStep(pending, event.text);
           routeEl.textContent = event.text;
         } else if (event.type === "error") {
+          addStep(pending, event.text);
           bubble.textContent = event.text;
         } else if (event.type === "done") {
           els.title.textContent = event.chat.title;
           if (event.message.route) {
             const r = event.message.route;
-            routeEl.textContent = `${r.reason} · ${r.model_label}${r.review ? " · " + r.review : ""}${routeEl.dataset.privacy ? " · " + routeEl.dataset.privacy : ""}`;
+            routeEl.textContent = `${r.reason} · ${r.model_label}${r.review ? " · " + r.review : ""}`;
           }
         }
       }

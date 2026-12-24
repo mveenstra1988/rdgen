@@ -78,6 +78,9 @@ def test_same_chat_routes_each_question(client, home, monkeypatch, tmp_path):
         assert answers[1]["route"]["provider"] == "claude_cli"
         assert "Lokaal antwoordt" in answers[0]["content"]
         assert "Claude abonnement antwoordt" in answers[1]["content"]
+        assert answers[0]["steps"][0] == "Vraag ontvangen."
+        assert any("Auto koos" in step for step in answers[1]["steps"])
+        assert answers[1]["steps"][-1] == "Klaar."
     finally:
         lm.shutdown()
 

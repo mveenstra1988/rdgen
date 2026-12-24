@@ -98,6 +98,8 @@ def test_privacy_filter_keeps_customer_data_away_from_model(tmp_path, monkeypatc
         assert "Jan Jansen" in answer["content"]
         assert "jan@voorbeeld.nl" in answer["content"]
         assert "[naam-1]" not in answer["content"]
+        assert any("Privacyfilter versleutelde" in step for step in answer.get("steps") or [])
+        assert answer["steps"][-1] == "Klaar."
     finally:
         server.shutdown()
 
