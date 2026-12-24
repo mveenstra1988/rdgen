@@ -74,6 +74,11 @@ def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[
     shared_text = session_block(chat)
     if shared_text:
         system += "\n\n" + shared_text
+    from app.adapt import prompt_block as adapt_block
+
+    adapted = adapt_block()
+    if adapted:
+        system += "\n\n" + adapted
     system += "\n\n" + tools.TOOL_HELP
     if workspace:
         system += "\n\nWerkmap: " + workspace
@@ -133,6 +138,7 @@ async def answer_turn(
     text = (text or "").strip()
     if not text:
         raise RuntimeError("Typ eerst een vraag.")
+    user_asked = text
     steps: list[str] = []
 
     def step(text_step: str) -> dict[str, Any]:
@@ -245,6 +251,10 @@ async def answer_turn(
     if not side and chat.get("title") in {None, "", "Nieuwe chat"}:
         chat["title"] = text[:48]
     store.save_chat(chat)
+    from app import adapt
+
+    if not side and adapt.wants(user_asked):
+        adapt.apply_from_chat(chat, user_asked, customer=customer, allow_changes=allow_changes)
 
     from app.intent import classify
 
@@ -267,6 +277,9 @@ async def answer_turn(
             "steps": steps,
         }
         if not side:
+            note = adapt.apply_from_chat(chat, user_asked, customer=customer, allow_changes=allow_changes)
+            if note:
+                message["content"] = message["content"].rstrip() + "\n\n" + note
             chat["messages"].append(message)
             store.save_chat(chat)
         yield {"type": "done", "message": message, "chat": {"id": chat["id"], "title": chat["title"]}}
@@ -276,6 +289,13 @@ async def answer_turn(
 
     workspace = (settings_mod.load().get("workspace") or "").strip()
     history = _history(chat, workspace, text)
+    from app import adapt
+
+    self_turn = adapt.wants_code(user_asked) and chat.get("role") not in {"leider", "sub"} and not customer and not chat.get("incognito")
+    if adapt.wants(user_asked) and chat.get("role") not in {"leider", "sub"}:
+        yield step("Aanpassing herkend.")
+    if self_turn:
+        history[0]["content"] += "\n\n" + adapt.self_help(allow_changes)
     if side:
         history.append({"role": "user", "content": text})
     from app.privacy import prepare, restore
@@ -345,7 +365,7 @@ async def answer_turn(
             except Exception:
                 yield step("Samenvoegen lukte niet. Het eerste antwoord bleef staan.")
 
-    if workspace or "TOOL " in draft:
+    if workspace or self_turn or "TOOL " in draft:
         from app.paths import home as app_home
 
         root = tools.workspace_root(workspace) if workspace else app_home()
@@ -357,6 +377,21 @@ async def answer_turn(
             for name, payload in calls[:4]:
                 if name == "remember" and (customer or chat.get("incognito") or chat.get("customer")):
                     results.append("remember: Klantwerk en een gesprek zonder geschiedenis gaan niet naar het algemene geheugen.")
+                    continue
+                self_path = str(payload.get("path") or "")
+                if self_turn and (self_path.startswith("zelf/") or name == "search"):
+                    if name in {"write_file", "run"} and not allow_changes:
+                        results.append(f"{name}: Wijzigingen aan de app wachten op jouw ja.")
+                        continue
+                    if name == "run":
+                        results.append("run: Pas de app aan met write_file, niet met een commando.")
+                        continue
+                    yield step(f"Stap: {name}.")
+                    try:
+                        output = adapt.run_self_tool(name, payload)
+                    except Exception as exc:
+                        output = str(exc)
+                    results.append(f"{name}: {output}")
                     continue
                 if not workspace and name not in {"web_search", "remember"}:
                     results.append(f"{name}: Kies eerst een werkmap.")
@@ -407,6 +442,12 @@ async def answer_turn(
         route["reason"] = f"Eerste keuze lukte niet. Daarna: {used.get('label')}."
     if privacy.get("redacted"):
         yield step("Versleutelde gegevens zijn in het antwoord teruggezet.")
+    if not side:
+        note = adapt.apply_from_chat(chat, user_asked, customer=customer, allow_changes=allow_changes)
+        if note:
+            draft = draft.rstrip() + "\n\n" + note
+            yield step("De tool is aangepast." if note.startswith("Ik pas me") else note)
+            yield {"type": "replace", "text": draft}
     yield step("Klaar.")
     if review_note:
         route["review"] = review_note

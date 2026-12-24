@@ -48,6 +48,8 @@ De **Editor** opent en bewaart bestanden in de werkmap. De volledige Cursor-app 
 
 Elk gewoon gesprek ziet wat andere gesprekken al deden. In een project is er één leider. Die geeft de sub-agents hun opdrachten in de leiderchat, kiest de volgende stap en rondt het project zelf af. Zet **Leider mag de werkmap wijzigen** aan als de leider en de sub-agents bestanden mogen aanpassen. Klantwerk en een gesprek zonder geschiedenis gaan niet naar de andere gesprekken.
 
+Als je iets aangeeft of mist, past de tool zich aan. Die aanwijzing blijft staan voor latere gesprekken. Met **Wijzigingen toestaan** mag de tool ook zijn eigen app-bestanden aanpassen. Het privacyfilter blijft zoals het is.
+
 Deze app bedient niet de Chrome waarin jij al bent ingelogd.
 
 ## Starten

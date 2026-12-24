@@ -91,6 +91,17 @@ function addMessage(msg) {
           body: JSON.stringify({ message_id: msg.id, vote: value }),
         });
         btn.textContent = label + " ✓";
+        if (value === "down") {
+          const why = window.prompt("Wat moet anders?");
+          if (why && why.trim()) {
+            await api("/api/adapt", {
+              method: "POST",
+              body: JSON.stringify({
+                text: ((await api("/api/adapt")).text || "").trim() + "\n- " + why.trim(),
+              }),
+            });
+          }
+        }
       });
       vote.appendChild(btn);
     }
@@ -244,6 +255,8 @@ async function loadSettingsForm() {
   document.getElementById("custom-style").value = data.custom_style || "";
   const memory = await api("/api/memory");
   document.getElementById("memory-text").value = memory.text || "";
+  const adapted = await api("/api/adapt");
+  document.getElementById("adapt-text").value = adapted.text || "";
   document.getElementById("lan-on").checked = !!data.lan_enabled;
   document.getElementById("review-on").checked = !!data.quality_review;
   document.getElementById("cli-claude").checked = !!data.use_cli?.claude;
@@ -1176,6 +1189,14 @@ async function boot() {
   }
 }
 
+document.getElementById("adapt-save").addEventListener("click", async () => {
+  await api("/api/adapt", {
+    method: "POST",
+    body: JSON.stringify({ text: document.getElementById("adapt-text").value }),
+  });
+  document.getElementById("settings-msg").textContent = "Aanpassingen bewaard.";
+});
+
 document.getElementById("memory-save").addEventListener("click", async () => {
   await api("/api/memory", {
     method: "POST",
@@ -1199,7 +1220,7 @@ document.getElementById("artifact-save").addEventListener("click", () => {
   URL.revokeObjectURL(link.href);
 });
 
-const SLASH = ["/help", "/clear", "/compact", "/plan", "/init", "/memory", "/model", "/permissions", "/resume", "/rename", "/export", "/status", "/context", "/diff", "/doctor", "/mcp", "/skills", "/style", "/project", "/research", "/effort", "/branch", "/rewind", "/btw", "/agents", "/fork", "/copy", "/archive", "/delete", "/mention", "/cd", "/pwd", "/goal", "/recap", "/memories", "/approve", "/usage"];
+const SLASH = ["/help", "/clear", "/compact", "/plan", "/init", "/memory", "/aanpassen", "/model", "/permissions", "/resume", "/rename", "/export", "/status", "/context", "/diff", "/doctor", "/mcp", "/skills", "/style", "/project", "/research", "/effort", "/branch", "/rewind", "/btw", "/agents", "/fork", "/copy", "/archive", "/delete", "/mention", "/cd", "/pwd", "/goal", "/recap", "/memories", "/approve", "/usage"];
 
 function showSlash() {
   const menu = document.getElementById("slash-menu");

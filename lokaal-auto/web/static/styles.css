@@ -66,7 +66,7 @@ button { cursor: pointer; }
 .model-row .row { justify-content: flex-end; }
 .model-row .row > * { flex: none; }
 .card h3 { margin: 0; }
-.card input, .card textarea, .card select, #bot-task, .sheet input, .sheet select, .login input {
+.card input, .card textarea, .card select, #bot-task, .sheet input, .sheet textarea, .sheet select, .login input {
   border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; background: rgba(255,255,255,0.04);
 }
 .output { white-space: pre-wrap; min-height: 80px; }

@@ -58,7 +58,8 @@ HELP = """Commando's in deze chat:
 /recap vat dit gesprek samen zonder het in te korten
 /memories aan of uit zet het geheugen
 /approve staat de volgende vraag toe om te wijzigen
-/usage toont hoeveel gesprekken en berichten hier staan"""
+/usage toont hoeveel gesprekken en berichten hier staan
+/aanpassen toont hoe de tool zich heeft aangepast. Met tekst bewaart hij die aanwijzing."""
 
 
 def parse(text: str) -> tuple[str, str] | None:
@@ -173,6 +174,14 @@ def run(chat: dict[str, Any], name: str, arg: str, *, customer: bool = False) ->
         return {"reply": "De volgende vraag mag de werkmap wijzigen. Daarna geldt weer eerst vragen."}
     if name == "usage":
         return {"reply": _usage()}
+    if name == "aanpassen":
+        from app import adapt
+
+        if customer or chat.get("incognito"):
+            return {"reply": "Klantwerk en een gesprek zonder geschiedenis passen de tool niet aan."}
+        if not arg:
+            return {"reply": adapt.text().strip() or "Nog geen aanpassingen."}
+        return {"reply": adapt.remember(arg)}
     if name == "memory":
         return {"reply": _memory(arg, customer=customer, incognito=bool(chat.get("incognito")))}
     if name == "model":

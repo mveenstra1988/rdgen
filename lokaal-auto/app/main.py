@@ -759,6 +759,20 @@ async def drop_project(project_id: str):
     return {"ok": True}
 
 
+@app.get("/api/adapt")
+async def get_adapt():
+    from app import adapt
+
+    return {"text": adapt.text()}
+
+
+@app.post("/api/adapt")
+async def save_adapt(body: MemoryIn):
+    from app import adapt
+
+    return {"text": adapt.write(body.text)}
+
+
 @app.get("/api/memory")
 async def get_memory():
     return {"text": tools.memory_text()}
