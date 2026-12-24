@@ -9,7 +9,7 @@ fi
 cd "$ROOT"
 
 PORT="${LOKAAL_AUTO_PORT:-8788}"
-LOG_DIR="${HOME}/Library/Logs/Lokaal Auto"
+LOG_DIR="${HOME}/Library/Logs/VIT AI system"
 mkdir -p "$LOG_DIR"
 
 if [[ ! -x .venv/bin/python ]]; then
@@ -37,7 +37,7 @@ done
 
 URL="http://127.0.0.1:${PORT}"
 if [[ -d "/Applications/Google Chrome.app" ]]; then
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --app="$URL" --user-data-dir="$HOME/Library/Application Support/Lokaal Auto/chrome" >/dev/null 2>&1 &
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --app="$URL" --user-data-dir="$HOME/Library/Application Support/VIT AI system/chrome" >/dev/null 2>&1 &
   WINDOW_PID=$!
   wait "$WINDOW_PID" || true
 elif [[ -d "/Applications/Microsoft Edge.app" ]]; then
@@ -46,5 +46,5 @@ elif [[ -d "/Applications/Microsoft Edge.app" ]]; then
   wait "$WINDOW_PID" || true
 else
   open "$URL"
-  osascript -e 'display dialog "Lokaal Auto draait. Klik op Stop om de app en de lokale modellen te sluiten." buttons {"Stop"} default button 1' >/dev/null || true
+  osascript -e 'display dialog "VIT AI system draait. Klik op Stop om de app en de lokale modellen te sluiten." buttons {"Stop"} default button 1' >/dev/null || true
 fi

@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key>
-  <string>Lokaal Auto</string>
+  <string>VIT AI system</string>
   <key>CFBundleDisplayName</key>
-  <string>Lokaal Auto</string>
+  <string>VIT AI system</string>
   <key>CFBundleIdentifier</key>
   <string>nl.lokaalauto.app</string>
   <key>CFBundleVersion</key>

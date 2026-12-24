@@ -292,7 +292,7 @@ def _init() -> str:
     names = sorted(p.name for p in root.iterdir() if not p.name.startswith("."))[:40]
     body = (
         f"# {root.name}\n\n"
-        "Deze map is de werkmap van Lokaal Auto.\n\n"
+        "Deze map is de werkmap van VIT AI system.\n\n"
         "## Bestanden\n\n"
         + "\n".join(f"- {name}" for name in names)
         + "\n\n## Afspraken\n\n"
@@ -309,7 +309,7 @@ def _init() -> str:
         made.append("CLAUDE.md")
     agents_path = root / "AGENTS.md"
     if not agents_path.is_file():
-        agents_path.write_text(body.replace("Lokaal Auto", "Lokaal Auto en Codex"), encoding="utf-8")
+        agents_path.write_text(body.replace("VIT AI system", "VIT AI system en Codex"), encoding="utf-8")
         made.append("AGENTS.md")
     if not made:
         return "CLAUDE.md en AGENTS.md bestaan al."

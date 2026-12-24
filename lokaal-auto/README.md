@@ -1,4 +1,4 @@
-# Lokaal Auto
+# VIT AI system
 
 Eén app op je Mac. Chat, lokale modellen, bots en import zitten in hetzelfde venster. Auto kiest bij **elke vraag** opnieuw welk model antwoordt.
 
@@ -9,12 +9,12 @@ Op de Mac:
 ```bash
 cd lokaal-auto
 bash mac/build-dmg.sh
-open dist/Lokaal-Auto.dmg
+open dist/VIT-AI-system.dmg
 ```
 
-Sleep **Lokaal Auto** naar Programma's. Zet het icoon in het Dock. Openen start de chat en de lokale modellen. Het venster sluiten stopt alles weer.
+Sleep **VIT AI system** naar Programma's. Zet het icoon in het Dock. Openen start de chat en de lokale modellen. Het venster sluiten stopt alles weer.
 
-De eerste keer heeft de app de lokale modelruntime van LM Studio nodig. Daarna downloadt, laadt en stopt Lokaal Auto de modellen zelf. De app kijkt naar het geheugen van de Mac en kiest de chat- en codemodellen uit de geheugentabel.
+De eerste keer heeft de app de lokale modelruntime van LM Studio nodig. Daarna downloadt, laadt en stopt VIT AI system de modellen zelf. De app kijkt naar het geheugen van de Mac en kiest de chat- en codemodellen uit de geheugentabel.
 
 ## Wat het koppelt
 
@@ -34,7 +34,7 @@ Op Skills staan de hoogste GitHub-skills voor codering, webdesign, security, SEO
 
 De chat neemt tekst, pdf, Word, Excel, PowerPoint en afbeeldingen mee, kan zoeken, spreken en iets onthouden. Modus Chat, Plan of Agent bepaalt of Claude, ChatGPT, Cursor en Gemini alleen antwoorden of ook in de werkmap werken. Vaste instructies staan bij Instellingen.
 
-De chat heeft ook de werkfuncties van Claude en Claude Code: projecten met eigen instructies, stijlen, onderzoek met bronnen, nadenken, gesprekken zoeken, een gesprek zonder geschiedenis, geheugen bekijken en aanpassen, en een resultaat kopiëren of bewaren. Typ `/` voor de commando's, zoals `/plan`, `/compact`, `/init`, `/memory`, `/resume` en `/permissions`. `CLAUDE.md` in de werkmap gaat mee in het gesprek. Dit zijn functies in Lokaal Auto. De Claude-app en Claude Code zelf blijven hun eigen programma. Login blijft via het officiële `claude`-programma. Er worden geen sleutels gebruikt. Chrome waarin je al bent ingelogd, wordt niet bediend.
+De chat heeft ook de werkfuncties van Claude en Claude Code: projecten met eigen instructies, stijlen, onderzoek met bronnen, nadenken, gesprekken zoeken, een gesprek zonder geschiedenis, geheugen bekijken en aanpassen, en een resultaat kopiëren of bewaren. Typ `/` voor de commando's, zoals `/plan`, `/compact`, `/init`, `/memory`, `/resume` en `/permissions`. `CLAUDE.md` in de werkmap gaat mee in het gesprek. Dit zijn functies in VIT AI system. De Claude-app en Claude Code zelf blijven hun eigen programma. Login blijft via het officiële `claude`-programma. Er worden geen sleutels gebruikt. Chrome waarin je al bent ingelogd, wordt niet bediend.
 
 De chat heeft ook de werkfuncties van ChatGPT en Codex: studiemodus, een antwoord opnieuw maken, een vraag bewerken, goed of niet goed, gesprek archiveren, een tijdelijk gesprek bewaren, geplande taken, een bibliotheek van bijlagen en beelden, en projectgeheugen dat alleen in dat project blijft. `/init` maakt ook `AGENTS.md`. Codex-commando's zoals `/fork`, `/mention`, `/cd`, `/goal`, `/approve` en `/permissions alleen-lezen` werken in dezelfde chat. De ChatGPT-app, de eigen ChatGPT-stem, en Codex zelf blijven hun eigen programma. Het verbruik van het ChatGPT-abonnement staat in dat programma.
 
@@ -62,7 +62,7 @@ Op het tabblad Modellen zoek je modellen op Hugging Face, filter je op GGUF of M
 
 ## Telefoon
 
-1. Laat de Mac aan staan en start Lokaal Auto.
+1. Laat de Mac aan staan en start VIT AI system.
 2. Open Instellingen, vul een pincode in, zet **Bereikbaar voor mijn telefoon** aan.
 3. Open op je telefoon het adres dat daar verschijnt, op hetzelfde wifi.
 

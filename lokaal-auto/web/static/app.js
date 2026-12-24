@@ -791,7 +791,7 @@ async function loadModels() {
   }
   document.getElementById("model-note").textContent = data.runtime
     ? (data.server ? "De modelserver draait." : "De modelserver staat uit.")
-    : "De lokale modelruntime ontbreekt nog. Installeer LM Studio één keer. Daarna downloadt en start Lokaal Auto de modellen zelf.";
+    : "De lokale modelruntime ontbreekt nog. Installeer LM Studio één keer. Daarna downloadt en start VIT AI system de modellen zelf.";
   document.getElementById("server-line").textContent = data.server
     ? `Server aan op ${data.endpoint || "http://127.0.0.1:1234/v1"}.`
     : "Server uit.";

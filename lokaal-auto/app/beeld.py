@@ -114,7 +114,7 @@ def local_sketch(prompt: str) -> dict[str, str]:
     body = ImageFont.truetype(font_path, 26) if font_path else ImageFont.load_default()
     small = ImageFont.truetype(font_path, 20) if font_path else ImageFont.load_default()
     draw.rectangle((36, 36, 924, 504), outline=(142, 224, 200), width=3)
-    draw.text((64, 64), "Lokaal Auto", fill=(142, 224, 200), font=title)
+    draw.text((64, 64), "VIT AI system", fill=(142, 224, 200), font=title)
     draw.text((64, 112), "Schetsbeeld, geen abonnementsbeeld", fill=(183, 194, 208), font=small)
     y = 180
     for line in textwrap.wrap(text, width=36)[:7]:

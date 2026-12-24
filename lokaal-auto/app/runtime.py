@@ -33,7 +33,7 @@ def lms_bin() -> str | None:
 async def _run(args: list[str], timeout: float = 30) -> tuple[int, str]:
     binary = lms_bin()
     if not binary:
-        return 127, "De lokale modelruntime ontbreekt. Installeer LM Studio één keer, daarna doet Lokaal Auto de rest."
+        return 127, "De lokale modelruntime ontbreekt. Installeer LM Studio één keer, daarna doet VIT AI system de rest."
     proc = await asyncio.create_subprocess_exec(
         binary,
         *args,

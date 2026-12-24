@@ -45,7 +45,7 @@ async def _run_due_tasks():
             tasks.mark_ran(str(task.get("id") or ""), chat["id"])
 
 
-app = FastAPI(title="Lokaal Auto", version="0.6.0", lifespan=lifespan)
+app = FastAPI(title="VIT AI system", version="0.6.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
 
 
@@ -216,7 +216,7 @@ async def index():
 
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "name": "Lokaal Auto"}
+    return {"ok": True, "name": "VIT AI system"}
 
 
 @app.post("/api/login")

@@ -145,7 +145,7 @@ def _wikipedia(query: str) -> list[str]:
     url = "https://nl.wikipedia.org/w/api.php?" + urllib.parse.urlencode(
         {"action": "opensearch", "limit": 5, "namespace": 0, "format": "json", "search": query}
     )
-    req = urllib.request.Request(url, headers={"User-Agent": "LokaalAuto/0.6"})
+    req = urllib.request.Request(url, headers={"User-Agent": "VIT-AI-system/0.6"})
     try:
         with urllib.request.urlopen(req, timeout=8) as res:
             data = json.loads(res.read().decode("utf-8", "replace"))
