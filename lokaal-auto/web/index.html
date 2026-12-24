@@ -166,42 +166,6 @@
             <button id="artifact-save" class="ghost" type="button">Bewaren</button>
           </div>
         </aside>
-        <details id="project-card" class="card fold" hidden>
-          <summary>Project</summary>
-          <input id="project-name" placeholder="Naam van het project">
-          <textarea id="project-instructions" rows="3" placeholder="Instructies die bij elk gesprek in dit project horen"></textarea>
-          <label>Geheugen van dit project
-            <select id="project-memory">
-              <option value="default">Gewoon geheugen</option>
-              <option value="project">Alleen dit project</option>
-            </select>
-          </label>
-          <label class="ghost attach">Projectbestand<input id="project-file" type="file" hidden></label>
-          <p id="project-files" class="hint"></p>
-          <button id="project-save" class="primary" type="button">Project bewaren</button>
-          <textarea id="project-goal" rows="2" placeholder="Doel van het project"></textarea>
-          <label class="check"><input id="project-auto" type="checkbox"> Leider mag de werkmap wijzigen</label>
-          <button id="project-lead" class="primary" type="button">Project laten afronden</button>
-          <p class="hint">Eén leider geeft de sub-agents opdrachten en rondt het project zelf af. Andere gesprekken zien wat er al gebeurd is. Klantwerk en een gesprek zonder geschiedenis blijven erbuiten.</p>
-          <pre id="project-lead-out" class="output"></pre>
-          <p id="project-msg" class="hint"></p>
-        </details>
-        <details class="card fold">
-          <summary>Taken</summary>
-          <p class="hint">Een taak start vanzelf zolang deze app open is. Hij kijkt eerst, en wijzigt niets.</p>
-          <input id="task-text" placeholder="Wat moet er gebeuren?">
-          <div class="row">
-            <input id="task-minutes" type="number" min="1" value="30" placeholder="Minuten">
-            <label class="check"><input id="task-repeat" type="checkbox"> Herhalen</label>
-            <button id="task-save" class="ghost" type="button">Taak plannen</button>
-          </div>
-          <ul id="task-list" class="plain"></ul>
-        </details>
-        <details class="card fold">
-          <summary>Bibliotheek</summary>
-          <p class="hint">Bijlagen en gemaakte beelden van deze app.</p>
-          <ul id="library-list" class="plain"></ul>
-        </details>
       </section>
 
       <section id="view-models" class="view panel" hidden>
@@ -393,6 +357,47 @@
         <input id="workspace" placeholder="/Users/jij/project">
         <label>Vaste instructies<textarea id="instructions" rows="3" placeholder="Hoe moet de AI altijd werken?"></textarea></label>
         <label>Eigen stijl<textarea id="custom-style" rows="2" placeholder="Geldt als je bij Stijl Eigen kiest."></textarea></label>
+      </section>
+      <section>
+        <h3>Project</h3>
+        <p class="hint">Kies een project in het menu. Daarna staan hier de instructies, bestanden en de projectleider.</p>
+        <p id="project-empty" class="hint">Er is nog geen project gekozen.</p>
+        <details id="project-card" class="card fold" hidden>
+          <summary>Dit project</summary>
+          <input id="project-name" placeholder="Naam van het project">
+          <textarea id="project-instructions" rows="3" placeholder="Instructies die bij elk gesprek in dit project horen"></textarea>
+          <label>Geheugen van dit project
+            <select id="project-memory">
+              <option value="default">Gewoon geheugen</option>
+              <option value="project">Alleen dit project</option>
+            </select>
+          </label>
+          <label class="ghost attach">Projectbestand<input id="project-file" type="file" hidden></label>
+          <p id="project-files" class="hint"></p>
+          <button id="project-save" class="primary" type="button">Project bewaren</button>
+          <textarea id="project-goal" rows="2" placeholder="Doel van het project"></textarea>
+          <label class="check"><input id="project-auto" type="checkbox"> Leider mag de werkmap wijzigen</label>
+          <button id="project-lead" class="primary" type="button">Project laten afronden</button>
+          <p class="hint">Eén leider geeft de sub-agents opdrachten en rondt het project zelf af. Andere gesprekken zien wat er al gebeurd is. Klantwerk en een gesprek zonder geschiedenis blijven erbuiten.</p>
+          <pre id="project-lead-out" class="output"></pre>
+          <p id="project-msg" class="hint"></p>
+        </details>
+      </section>
+      <section>
+        <h3>Taken</h3>
+        <p class="hint">Een taak start vanzelf zolang deze app open is. Hij kijkt eerst, en wijzigt niets.</p>
+        <input id="task-text" placeholder="Wat moet er gebeuren?">
+        <div class="row">
+          <input id="task-minutes" type="number" min="1" value="30" placeholder="Minuten">
+          <label class="check"><input id="task-repeat" type="checkbox"> Herhalen</label>
+          <button id="task-save" class="ghost" type="button">Taak plannen</button>
+        </div>
+        <ul id="task-list" class="plain"></ul>
+      </section>
+      <section>
+        <h3>Bibliotheek</h3>
+        <p class="hint">Bijlagen en gemaakte beelden van deze app.</p>
+        <ul id="library-list" class="plain"></ul>
       </section>
       <section>
         <h3>Geheugen</h3>

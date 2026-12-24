@@ -153,19 +153,21 @@ button { cursor: pointer; }
 .fold { margin: 0 14px 8px; }
 .fold > summary { cursor: pointer; font-weight: 650; }
 .card.fold { margin: 0 14px 8px; }
+.sheet .card.fold { margin: 8px 0 0; }
+.sheet .row input, .sheet .row select { width: auto; }
 .help-body { display: flex; flex-direction: column; gap: 8px; }
 .help-body p { margin: 8px 0 0; line-height: 1.45; }
 #help-search { width: min(420px, 100%); }
 .attach { display: inline-flex; align-items: center; }
 #attach-list { margin: 0 22px 8px; }
-.sheet-body { max-height: min(72vh, 680px); overflow: auto; }
+.sheet-body { max-height: min(78vh, 760px); overflow: auto; }
 .sheet input:not([type="checkbox"]), .sheet select { width: 100%; }
 .sheet .check { justify-content: flex-start; gap: 8px; }
 .sheet .check input { width: auto; flex: none; }
 #acc-add { width: 100%; margin-top: 8px; }
 
 .sheet {
-  width: min(560px, calc(100vw - 24px));
+  width: min(640px, calc(100vw - 24px));
   border-radius: 24px; padding: 0; color: var(--ink);
   background: var(--glass-strong);
 }

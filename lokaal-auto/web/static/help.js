@@ -22,12 +22,12 @@ const HELP = [
   {
     id: "help-project",
     title: "Projecten en leider",
-    body: "Kies een project of maak een nieuw project. Een project heeft eigen instructies, bestanden en geheugen. Alleen dit project houdt het geheugen binnen dat project. Gewone gesprekken zien wat andere gesprekken al deden. Klantwerk en een gesprek zonder geschiedenis blijven erbuiten. In een project is er één leider. Zet het doel, en zet Leider mag de werkmap wijzigen aan als de leider bestanden mag aanpassen. Project laten afronden start de leider. Die geeft sub-agents opdrachten en rondt het project zelf af.",
+    body: "Kies een project of maak een nieuw project in het menu. De instructies, bestanden en de projectleider staan bij Instellingen. Een project heeft eigen instructies, bestanden en geheugen. Alleen dit project houdt het geheugen binnen dat project. Gewone gesprekken zien wat andere gesprekken al deden. Klantwerk en een gesprek zonder geschiedenis blijven erbuiten. In een project is er één leider. Zet het doel, en zet Leider mag de werkmap wijzigen aan als de leider bestanden mag aanpassen. Project laten afronden start de leider. Die geeft sub-agents opdrachten en rondt het project zelf af.",
   },
   {
     id: "help-memory",
     title: "Geheugen, aanpassingen en privacy",
-    body: "Instellingen bewaart de werkmap, vaste instructies, eigen stijl, geheugen en aanpassingen. Als je iets aangeeft of mist, bijvoorbeeld met de woorden ik mis of voortaan, past de tool zich aan. Die aanwijzing blijft staan voor latere gesprekken. Met Wijzigingen toestaan mag de tool ook zijn eigen app-bestanden aanpassen. Het privacyfilter staat altijd aan. Namen, telefoonnummers, e-mail, BSN, IBAN en adres gaan versleuteld naar de AI. In het antwoord worden ze weer teruggezet. Een vraag wordt daardoor niet tegengehouden.",
+    body: "Instellingen bewaart de werkmap, vaste instructies, eigen stijl, het gekozen project, taken, de bibliotheek, geheugen, aanpassingen, abonnementen, telefoon en het logboek. Het chatscherm houdt alleen wat nodig is om te vragen en te antwoorden. Als je iets aangeeft of mist, bijvoorbeeld met de woorden ik mis of voortaan, past de tool zich aan. Die aanwijzing blijft staan voor latere gesprekken. Met Wijzigingen toestaan mag de tool ook zijn eigen app-bestanden aanpassen. Het privacyfilter staat altijd aan. Namen, telefoonnummers, e-mail, BSN, IBAN en adres gaan versleuteld naar de AI. In het antwoord worden ze weer teruggezet. Een vraag wordt daardoor niet tegengehouden.",
   },
   {
     id: "help-models",
@@ -47,7 +47,7 @@ const HELP = [
   {
     id: "help-phone",
     title: "Telefoon, menu en taken",
-    body: "Laat de Mac aan staan. Open Instellingen, vul een pincode van minstens 4 cijfers in en zet Bereikbaar voor mijn telefoon aan. Open op je telefoon het adres dat daar verschijnt, op hetzelfde wifi. Zonder pincode blijft de chat dicht voor andere apparaten. Menu klapt het linkermenu in en uit. Meer opties, Project, Taken en Bibliotheek klappen ook in. Een taak start vanzelf zolang de app open is. Die kijkt eerst en wijzigt niets. De bibliotheek bewaart bijlagen en gemaakte beelden.",
+    body: "Laat de Mac aan staan. Open Instellingen, vul een pincode van minstens 4 cijfers in en zet Bereikbaar voor mijn telefoon aan. Open op je telefoon het adres dat daar verschijnt, op hetzelfde wifi. Zonder pincode blijft de chat dicht voor andere apparaten. Menu klapt het linkermenu in en uit. Meer opties klapt ook in. Taken en de bibliotheek staan bij Instellingen. Een taak start vanzelf zolang de app open is. Die kijkt eerst en wijzigt niets. De bibliotheek bewaart bijlagen en gemaakte beelden.",
   },
   {
     id: "help-commands",

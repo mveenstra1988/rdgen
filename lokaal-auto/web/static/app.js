@@ -164,6 +164,8 @@ async function refreshProjects() {
   const chosen = (data.projects || []).find((item) => item.id === current);
   const card = document.getElementById("project-card");
   card.hidden = !chosen;
+  const empty = document.getElementById("project-empty");
+  if (empty) empty.hidden = Boolean(chosen);
   if (chosen) card.open = true;
   if (chosen) {
     document.getElementById("project-name").value = chosen.name || "";
@@ -356,7 +358,7 @@ const TIPS = {
   "chat-search": "Zoek in de titels en de tekst van gesprekken.",
   "project-pick": "Koppel het gesprek aan een project.",
   "project-new": "Maak een project met eigen instructies.",
-  "open-settings": "Werkmap, geheugen, aanpassingen, abonnementen en telefoon.",
+  "open-settings": "Werkmap, project, taken, bibliotheek, geheugen, aanpassingen, abonnementen en telefoon.",
   "toggle-rail": "Klap het menu in of uit.",
   "model-pick": "Auto kiest per vraag. Je kunt ook één model vastzetten.",
   "work-mode": "Chat antwoordt alleen. Plan kijkt eerst. Agent mag werken als wijzigingen aan staan.",
@@ -403,6 +405,9 @@ for (const [id, text] of Object.entries(TIPS)) {
 document.getElementById("open-settings").addEventListener("click", async () => {
   await loadSettingsForm();
   await refreshStatus();
+  await refreshProjects();
+  await refreshTasks();
+  await refreshLibrary();
   const audit = await api("/api/audit");
   document.getElementById("audit-log").textContent = (audit.items || [])
     .map((item) => `${item.model || "geen model"} · ${(item.scrambled || []).join(", ") || "niets versleuteld"} · ${item.customer ? "klant" : "intern"}`)

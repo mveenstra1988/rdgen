@@ -60,7 +60,7 @@ chmod +x start.sh
 ./start.sh
 ```
 
-Open [http://127.0.0.1:8788](http://127.0.0.1:8788). De volledige uitleg staat in de app bij Handleiding. Menu klapt het linkermenu in. Meer opties, Project, Taken en Bibliotheek klappen ook in.
+Open [http://127.0.0.1:8788](http://127.0.0.1:8788). De volledige uitleg staat in de app bij Handleiding. Menu klapt het linkermenu in. Meer opties klapt ook in. Projectinstellingen, taken en de bibliotheek staan bij Instellingen. Het chatscherm houdt alleen wat nodig is om te vragen en te antwoorden.
 
 Op het tabblad Modellen zoek je modellen op Hugging Face, filter je op GGUF of MLX, download je, laad je met contextlengte en GPU-stand, schat je het geheugen, importeer je een eigen modelbestand, start en stop je de server, bekijk je de runtime en vergelijk je twee modellen. LM Studio zelf hoef je één keer te installeren. Een runtime kiezen vraagt in de officiële opdrachtregel om een keuze. MCP, LM Link en publiceren naar de LM Studio Hub blijven in LM Studio.
 
