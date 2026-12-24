@@ -70,6 +70,17 @@ function addMessage(msg) {
   return wrap;
 }
 
+function showArtifact(text) {
+  const box = document.getElementById("artifact");
+  const match = (text || "").match(/```[a-zA-Z0-9_-]*\n([\s\S]*?)```/);
+  if (!match) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  document.getElementById("artifact-body").textContent = match[1].trim();
+}
+
 function addStep(wrap, text) {
   const list = wrap.querySelector(".steps");
   if (!list || !text) return;
@@ -156,6 +167,7 @@ function fillSettings(status) {
 async function loadSettingsForm() {
   const data = await api("/api/settings");
   document.getElementById("workspace").value = data.workspace || "";
+  document.getElementById("instructions").value = data.instructions || "";
   document.getElementById("lan-on").checked = !!data.lan_enabled;
   document.getElementById("review-on").checked = !!data.quality_review;
   document.getElementById("cli-claude").checked = !!data.use_cli?.claude;
@@ -216,6 +228,7 @@ document.getElementById("save-settings").addEventListener("click", async () => {
       method: "POST",
       body: JSON.stringify({
         workspace: document.getElementById("workspace").value,
+        instructions: document.getElementById("instructions").value,
         lan_enabled: document.getElementById("lan-on").checked,
         pin: document.getElementById("lan-pin").value,
         quality_review: document.getElementById("review-on").checked,
@@ -239,12 +252,39 @@ document.getElementById("attach").addEventListener("change", async (event) => {
   const files = [...event.target.files];
   state.attachments = [];
   for (const file of files.slice(0, 6)) {
-    const text = file.type.startsWith("text/") || /\.(txt|md|py|js|json|csv|html|css)$/i.test(file.name)
-      ? await file.text()
-      : "";
-    state.attachments.push({ name: file.name, text: text.slice(0, 20000) });
+    const body = new FormData();
+    body.append("file", file);
+    const res = await fetch("/api/uploads", { method: "POST", body });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Bijlage lukte niet.");
+    state.attachments.push(data);
   }
   document.getElementById("attach-list").textContent = state.attachments.map((item) => item.name).join(", ");
+});
+
+document.getElementById("voice").addEventListener("click", () => {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) {
+    document.getElementById("attach-list").textContent = "Spreken werkt in deze browser niet.";
+    return;
+  }
+  const rec = new Speech();
+  rec.lang = "nl-NL";
+  rec.onresult = (event) => {
+    els.input.value = event.results[0][0].transcript;
+  };
+  rec.start();
+});
+
+document.getElementById("pick-file").addEventListener("click", async () => {
+  const data = await api("/api/files");
+  const name = (data.files || [])[0];
+  if (!name) {
+    document.getElementById("attach-list").textContent = "Kies eerst een werkmap met bestanden.";
+    return;
+  }
+  const chosen = window.prompt("Welk bestand?", name);
+  if (chosen) els.input.value = `${els.input.value} @${chosen}`.trim();
 });
 
 document.getElementById("composer").addEventListener("submit", async (event) => {
@@ -266,7 +306,7 @@ document.getElementById("composer").addEventListener("submit", async (event) => 
     const res = await fetch(`/api/chats/${chatId}/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, model: els.pick.value || "auto", attachments }),
+      body: JSON.stringify({ text, model: els.pick.value || "auto", attachments, work_mode: document.getElementById("work-mode").value }),
     });
     if (res.status === 401) {
       els.login.hidden = false;
@@ -297,6 +337,7 @@ document.getElementById("composer").addEventListener("submit", async (event) => 
         } else if (event.type === "replace") {
           answer = event.text;
           bubble.innerHTML = renderMarkdown(answer);
+          showArtifact(answer);
         } else if (event.type === "retry" || event.type === "review" || event.type === "status" || event.type === "tool" || event.type === "privacy") {
           addStep(pending, event.text);
           routeEl.textContent = event.text;

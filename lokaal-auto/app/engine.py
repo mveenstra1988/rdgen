@@ -14,6 +14,9 @@ SYSTEM = (
 
 def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[dict[str, str]]:
     system = SYSTEM
+    instructions = (settings_mod.load().get("instructions") or "").strip()
+    if instructions:
+        system += "\n\nVaste instructies:\n" + instructions
     memory = tools.memory_text()
     if memory:
         system += "\n\nOnthouden:\n" + memory
@@ -55,6 +58,7 @@ async def answer_turn(
     text: str,
     pinned: str | None = None,
     attachments: list[dict[str, str]] | None = None,
+    work_mode: str | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     chat = store.get_chat(chat_id)
     if not chat:
@@ -73,7 +77,11 @@ async def answer_turn(
     for item in attachments or []:
         name = str(item.get("name") or "bestand")[:120]
         body = str(item.get("text") or "")[:20000]
-        notes.append(f"Bijlage {name}:\n{body}" if body else f"Bijlage {name}: geen leesbare tekst.")
+        path = str(item.get("path") or "")
+        note = f"Bijlage {name}:\n{body}" if body else f"Bijlage {name}: geen leesbare tekst."
+        if path:
+            note += f"\nPad: {path}"
+        notes.append(note)
     if notes:
         text = text + "\n\n" + "\n\n".join(notes)
         yield step(f"{len(notes)} bijlage gelezen.")
@@ -123,7 +131,12 @@ async def answer_turn(
     draft = ""
     used = decision["model"]
     chain = [decision["model"], *decision.get("fallbacks", [])]
+    mode = (work_mode or "agent").strip().lower()
+    if mode not in {"chat", "plan", "agent"}:
+        mode = "agent"
+    yield step(f"Modus: {mode}.")
     for choice in chain:
+        choice = {**choice, "work_mode": mode}
         try:
             draft = ""
             yield step(f"{choice.get('label')} is bezig.")

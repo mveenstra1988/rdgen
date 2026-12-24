@@ -23,6 +23,7 @@ def _default() -> dict[str, Any]:
         "subscriptions": [],
         "use_cli": {"claude": True, "codex": True, "cursor": True, "gemini": True},
         "workspace": "",
+        "instructions": "",
     }
 
 
@@ -66,6 +67,7 @@ def public_settings() -> dict[str, Any]:
         "pin_set": bool(data.get("pin_hash")),
         "use_cli": data["use_cli"],
         "workspace": data.get("workspace") or "",
+        "instructions": data.get("instructions") or "",
         "accounts": [],
         "subscriptions": [_public_subscription(item) for item in data.get("subscriptions") or [] if isinstance(item, dict)],
     }
@@ -145,6 +147,8 @@ def update_settings(payload: dict[str, Any]) -> dict[str, Any]:
     data = load()
     if "workspace" in payload:
         data["workspace"] = str(payload.get("workspace") or "").strip()
+    if "instructions" in payload:
+        data["instructions"] = str(payload.get("instructions") or "").strip()[:4000]
     if "lmstudio_url" in payload:
         data["lmstudio_url"] = str(payload.get("lmstudio_url") or "").rstrip("/")
     if "quality_review" in payload:

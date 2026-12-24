@@ -523,7 +523,13 @@ async def _run_cli_chain(provider: str, choice: dict[str, Any], messages: list[d
     last_error = "geen abonnement"
     for folder in dirs:
         try:
-            return await _run_cli(provider, choice.get("model") or "", messages, config_dir=folder)
+            return await _run_cli(
+                provider,
+                choice.get("model") or "",
+                messages,
+                config_dir=folder,
+                work_mode=str(choice.get("work_mode") or "agent"),
+            )
         except Exception as exc:
             last_error = str(exc)
             continue
@@ -536,9 +542,10 @@ async def _run_cli(
     messages: list[dict[str, str]],
     api_key: str | None = None,
     config_dir: str | None = None,
+    work_mode: str = "agent",
 ) -> str:
     workspace = (settings_mod.load().get("workspace") or "").strip()
-    agent = bool(workspace and Path(workspace).expanduser().is_dir())
+    agent = work_mode == "agent" and bool(workspace and Path(workspace).expanduser().is_dir())
     prompt = _transcript(messages, agent=agent)
     env = os.environ.copy()
     cwd = str(Path(workspace).expanduser()) if agent else None

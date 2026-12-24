@@ -7,7 +7,7 @@ from typing import Any
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -40,6 +40,7 @@ class ChatIn(BaseModel):
     text: str = Field(min_length=1)
     model: str | None = "auto"
     attachments: list[AttachmentIn] = []
+    work_mode: str | None = "agent"
 
 
 class LocalIn(BaseModel):
@@ -77,6 +78,7 @@ class SettingsIn(BaseModel):
     pin: str | None = None
     use_cli: dict[str, bool] | None = None
     workspace: str | None = None
+    instructions: str | None = None
 
 
 class AccountIn(BaseModel):
@@ -249,7 +251,7 @@ async def send_message(chat_id: str, body: ChatIn):
     async def events():
         try:
             packed = [item.model_dump() for item in body.attachments]
-            async for event in engine.answer_turn(chat_id, body.text, body.model, packed):
+            async for event in engine.answer_turn(chat_id, body.text, body.model, packed, body.work_mode):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception as exc:
             yield f"data: {json.dumps({'type': 'error', 'text': str(exc)}, ensure_ascii=False)}\n\n"
@@ -337,6 +339,33 @@ async def run_team(team_id: str, body: RunIn):
             yield f"data: {json.dumps({'type': 'error', 'text': str(exc)}, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@app.post("/api/uploads")
+async def upload_file(file: UploadFile = File(...)):
+    from app.uploads import save_upload
+
+    data = await file.read()
+    if len(data) > 8_000_000:
+        raise HTTPException(400, "Bestand is groter dan 8 MB.")
+    return save_upload(file.filename or "bestand", data)
+
+
+@app.get("/api/files")
+async def workspace_files():
+    workspace = (settings_mod.load().get("workspace") or "").strip()
+    if not workspace:
+        return {"files": []}
+    root = Path(workspace).expanduser()
+    if not root.is_dir():
+        return {"files": []}
+    files = []
+    for path in root.rglob("*"):
+        if path.is_file() and ".git" not in path.parts:
+            files.append(str(path.relative_to(root)))
+        if len(files) >= 200:
+            break
+    return {"files": files}
 
 
 @app.get("/api/import/preview")

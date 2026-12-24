@@ -118,6 +118,9 @@ button { cursor: pointer; }
 .steps:empty { display: none; }
 .steps li { margin: 2px 0; }
 
+.composer-tools { display: flex; gap: 8px; align-items: center; padding: 0 22px 8px; flex-wrap: wrap; }
+.composer-tools select { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; background: rgba(255,255,255,0.04); }
+#artifact { margin: 0 22px 16px; }
 .composer {
   display: flex; gap: 10px; align-items: end;
   padding: 12px 22px 20px;

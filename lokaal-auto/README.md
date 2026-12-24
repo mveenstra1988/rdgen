@@ -31,7 +31,7 @@ Een login in de browser is niet genoeg. Voor een abonnement gebruikt deze tool h
 
 Skills overnemen doe je op het tabblad Skills. De chat gebruikt daarna per vraag alleen de skills en routers die bij die vraag passen.
 
-De chat neemt bijlagen mee, kan zoeken en kan iets onthouden. Met een werkmap krijgen Claude, ChatGPT en Cursor hun eigen tools voor bestanden, zoeken en commando's, binnen die map.
+De chat neemt tekst, pdf en afbeeldingen mee, kan zoeken, spreken en iets onthouden. Modus Chat, Plan of Agent bepaalt of Claude, ChatGPT, Cursor en Gemini alleen antwoorden of ook in de werkmap werken. Vaste instructies staan bij Instellingen.
 
 ## Starten
 

@@ -59,12 +59,27 @@
             <p>Auto kiest per vraag het model. Je kunt bijlagen meesturen, laten zoeken en dingen laten onthouden. Met een werkmap gebruiken Claude, ChatGPT en Cursor hun eigen bestands- en opdrachttools.</p>
           </div>
         </div>
+        <div class="composer-tools">
+          <label>Modus
+            <select id="work-mode">
+              <option value="chat">Chat</option>
+              <option value="plan">Plan</option>
+              <option value="agent" selected>Agent</option>
+            </select>
+          </label>
+          <button id="pick-file" class="ghost" type="button">Bestand uit werkmap</button>
+          <button id="voice" class="ghost" type="button">Spreken</button>
+        </div>
         <form id="composer" class="composer">
           <label class="ghost attach">Bijlage<input id="attach" type="file" multiple hidden></label>
           <textarea id="input" rows="1" placeholder="Vraag iets, of geef een taak"></textarea>
           <button type="submit">Stuur</button>
         </form>
         <p id="attach-list" class="hint"></p>
+        <aside id="artifact" class="card" hidden>
+          <h3>Resultaat</h3>
+          <pre id="artifact-body" class="output"></pre>
+        </aside>
       </section>
 
       <section id="view-models" class="view panel" hidden>
@@ -143,6 +158,7 @@
         <h3>Werkmap</h3>
         <p class="hint">Kies de map waarin Claude, ChatGPT en Cursor bestanden mogen lezen en aanpassen, net als in die programma's zelf.</p>
         <input id="workspace" placeholder="/Users/jij/project">
+        <label>Vaste instructies<textarea id="instructions" rows="3" placeholder="Hoe moet de AI altijd werken?"></textarea></label>
       </section>
       <section>
         <h3>Abonnementen</h3>
