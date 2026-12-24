@@ -66,7 +66,7 @@ def test_workspace_lets_claude_use_its_own_tools(tmp_path, monkeypatch):
     chosen = next(item for item in models if item["provider"] == "claude_cli")
     res = client.post(
         f"/api/chats/{chat['id']}/messages",
-        json={"text": "Pas het bestand aan.", "model": chosen["id"]},
+        json={"text": "Pas het bestand aan.", "model": chosen["id"], "allow_changes": True},
     )
     assert res.status_code == 200
     argv = Path(log).read_text(encoding="utf-8")

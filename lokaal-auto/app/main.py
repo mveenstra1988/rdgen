@@ -41,6 +41,9 @@ class ChatIn(BaseModel):
     model: str | None = "auto"
     attachments: list[AttachmentIn] = []
     work_mode: str | None = "agent"
+    allow_changes: bool = False
+    customer: bool = False
+    task: str | None = None
 
 
 class LocalIn(BaseModel):
@@ -251,7 +254,16 @@ async def send_message(chat_id: str, body: ChatIn):
     async def events():
         try:
             packed = [item.model_dump() for item in body.attachments]
-            async for event in engine.answer_turn(chat_id, body.text, body.model, packed, body.work_mode):
+            async for event in engine.answer_turn(
+                chat_id,
+                body.text,
+                body.model,
+                packed,
+                body.work_mode,
+                body.allow_changes,
+                body.customer,
+                body.task,
+            ):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception as exc:
             yield f"data: {json.dumps({'type': 'error', 'text': str(exc)}, ensure_ascii=False)}\n\n"
@@ -339,6 +351,29 @@ async def run_team(team_id: str, body: RunIn):
             yield f"data: {json.dumps({'type': 'error', 'text': str(exc)}, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@app.post("/api/preview")
+async def preview_send(body: ChatIn):
+    from app.privacy import prepare
+
+    text = body.text
+    for item in body.attachments:
+        if item.text:
+            text += "\n" + item.text
+    cleaned, report = prepare([{"role": "user", "content": text}])
+    return {
+        "preview": cleaned[0]["content"],
+        "scrambled": report.get("redacted") or [],
+        "needs_approval": bool(report.get("redacted")),
+    }
+
+
+@app.get("/api/audit")
+async def audit_log():
+    from app.audit import recent
+
+    return {"items": recent()}
 
 
 @app.post("/api/uploads")

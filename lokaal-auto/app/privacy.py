@@ -16,12 +16,17 @@ LABELED_NAME = re.compile(
     r"\b(?:klant|cliënt|client|patiënt|naam|contactpersoon)\s*[:\-]\s*([A-ZÀ-Ý][\wÀ-ÿ'’.-]+(?:\s+(?:de|van|den|der|het|ter)\s+[A-ZÀ-Ý][\wÀ-ÿ'’.-]+|\s+[A-ZÀ-Ý][\wÀ-ÿ'’.-]+){0,3})",
     re.I,
 )
+CUSTOMER_NAME = re.compile(
+    r"\b(?:klant|cliënt|client)\s+([A-ZÀ-Ý][a-zà-ÿ'’-]+(?:\s+(?:de|van|den|der|het|ter))*\s+[A-ZÀ-Ý][a-zà-ÿ'’-]+)",
+    re.I,
+)
 PERSON = re.compile(
     r"\b[A-ZÀ-Ý][a-zà-ÿ'’-]{1,30}(?:\s+(?:de|van|den|der|het|ter))*\s+[A-ZÀ-Ý][a-zà-ÿ'’-]{1,30}\b"
 )
 BSN = re.compile(r"(?<!\d)\d{9}(?!\d)")
 BIRTH = re.compile(r"\b(?:geboortedatum|geboren op)\s*[:\-]?\s*\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", re.I)
-TOKEN = re.compile(r"\[(naam|email|telefoon|bsn|iban|adres|postcode|geboortedatum)-\d+\]")
+TOKEN = re.compile(r"\[(naam|email|telefoon|bsn|iban|adres|postcode|geboortedatum|wachtwoord)-\d+\]")
+PASSWORD = re.compile(r"\b(?:wachtwoord|password|passwd)\s*[:=]\s*\S+", re.I)
 SKIP_NAMES = {"lokaal auto", "veenstra it", "lm studio", "google ai"}
 
 
@@ -68,12 +73,18 @@ class Scrambler:
         text = swap(BIRTH, "geboortedatum", text)
         text = swap(ADDRESS, "adres", text)
         text = swap(POSTCODE, "postcode", text)
+        text = swap(PASSWORD, "wachtwoord", text)
 
         def labeled(match: re.Match[str]) -> str:
             name = match.group(1)
             return match.group(0).replace(name, self.token_for("naam", name))
 
         text = LABELED_NAME.sub(labeled, text)
+
+        def customer_name(match: re.Match[str]) -> str:
+            return match.group(0).replace(match.group(1), self.token_for("naam", match.group(1)))
+
+        text = CUSTOMER_NAME.sub(customer_name, text)
 
         def person(match: re.Match[str]) -> str:
             name = match.group(0)
@@ -85,6 +96,9 @@ class Scrambler:
 
     def restore(self, text: str) -> str:
         for token, value in sorted(self.back.items(), key=lambda item: len(item[0]), reverse=True):
+            if token.startswith("[wachtwoord-"):
+                text = text.replace(token, "[wachtwoord weggelaten]")
+                continue
             text = text.replace(token, value)
         return text
 

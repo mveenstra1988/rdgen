@@ -28,8 +28,27 @@ def save_upload(name: str, data: bytes) -> dict[str, str]:
         kind = "pdf"
     elif suffix in IMAGE_EXT:
         kind = "afbeelding"
-        text = f"Afbeelding opgeslagen op {path}. Lees dit bestand als de vraag over de afbeelding gaat."
+        text = _image_text(path) or f"Afbeelding opgeslagen op {path}. Lees dit bestand als de vraag over de afbeelding gaat."
     return {"name": safe, "text": text, "path": str(path), "kind": kind}
+
+
+def _image_text(path: Path) -> str:
+    import shutil
+    import subprocess
+
+    binary = shutil.which("tesseract")
+    if not binary:
+        return ""
+    try:
+        proc = subprocess.run(
+            [binary, str(path), "stdout", "-l", "nld+eng"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+    except Exception:
+        return ""
+    return (proc.stdout or "").strip()[:8000]
 
 
 def _pdf_text(path: Path) -> str:

@@ -89,7 +89,7 @@ def run_tool(root: Path, name: str, payload: dict[str, Any]) -> str:
     if name == "web_search":
         return web_search(str(payload.get("query") or ""))
     if name == "remember":
-        return remember(str(payload.get("text") or ""))
+        return remember(str(payload.get("text") or ""), customer=bool(payload.get("customer")))
     if name == "run":
         command = str(payload.get("command") or "").strip()
         if not command or command.startswith("sudo") or " sudo " in command:
@@ -156,7 +156,9 @@ def _wikipedia(query: str) -> list[str]:
     return [f"{title} {link}" for title, link in zip(titles, links)]
 
 
-def remember(text: str) -> str:
+def remember(text: str, *, customer: bool = False) -> str:
+    if customer:
+        return "Klantwerk gaat niet naar het algemene geheugen."
     from app.paths import home
 
     text = text.strip()

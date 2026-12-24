@@ -59,6 +59,9 @@ async def answer_turn(
     pinned: str | None = None,
     attachments: list[dict[str, str]] | None = None,
     work_mode: str | None = None,
+    allow_changes: bool = False,
+    customer: bool = False,
+    task: str | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     chat = store.get_chat(chat_id)
     if not chat:
@@ -73,6 +76,18 @@ async def answer_turn(
         return {"type": "step", "text": text_step}
 
     yield step("Vraag ontvangen.")
+    chat["customer"] = bool(customer)
+    if customer:
+        yield step("Klantwerk. Dit blijft gescheiden van intern geheugen.")
+    task_prompt = {
+        "ticket": "Maak drie delen: interne diagnose, klantantwoord in korte gewone taal, en de volgende controle.",
+        "storing": "Maak een storingskaart. Vraag alleen ontbrekende feiten: sinds wanneer, één gebruiker of iedereen, welke dienst. Geef daarna een korte checklist.",
+        "offerte": "Maak een oplevering en offerte: wat is gedaan, wat blijft open, en welke kosten nog ingevuld moeten worden.",
+        "overdracht": "Maak een collega-overdracht: wat is geprobeerd, wat is nog open, en wat de volgende persoon niet opnieuw moet doen.",
+    }.get((task or "").strip())
+    if task_prompt:
+        text = task_prompt + "\n\n" + text
+        yield step("Taak: " + task + ".")
     notes = []
     for item in attachments or []:
         name = str(item.get("name") or "bestand")[:120]
@@ -134,6 +149,9 @@ async def answer_turn(
     mode = (work_mode or "agent").strip().lower()
     if mode not in {"chat", "plan", "agent"}:
         mode = "agent"
+    if mode == "agent" and not allow_changes:
+        mode = "plan"
+        yield step("Wijzigingen wachten op jouw ja. Eerst alleen kijken.")
     yield step(f"Modus: {mode}.")
     for choice in chain:
         choice = {**choice, "work_mode": mode}
@@ -170,6 +188,9 @@ async def answer_turn(
                 break
             results = []
             for name, payload in calls[:4]:
+                if name == "remember" and customer:
+                    results.append("remember: Klantwerk gaat niet naar het algemene geheugen.")
+                    continue
                 if not workspace and name not in {"web_search", "remember"}:
                     results.append(f"{name}: Kies eerst een werkmap.")
                     continue
@@ -232,6 +253,17 @@ async def answer_turn(
     }
     chat["messages"].append(message)
     store.save_chat(chat)
+    from app.audit import write as audit_write
+
+    audit_write(
+        {
+            "chat_id": chat_id,
+            "model": used.get("label"),
+            "scrambled": privacy.get("redacted") or [],
+            "changes_allowed": allow_changes,
+            "customer": customer,
+        }
+    )
     yield {"type": "done", "message": message, "chat": {"id": chat["id"], "title": chat["title"]}}
 
 

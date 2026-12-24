@@ -2,6 +2,8 @@ const state = {
   chatId: null,
   busy: false,
   attachments: [],
+  task: null,
+  pending: null,
 };
 
 const els = {
@@ -206,6 +208,10 @@ document.getElementById("toggle-rail").addEventListener("click", () => {
 document.getElementById("open-settings").addEventListener("click", async () => {
   await loadSettingsForm();
   await refreshStatus();
+  const audit = await api("/api/audit");
+  document.getElementById("audit-log").textContent = (audit.items || [])
+    .map((item) => `${item.model || "geen model"} · ${(item.scrambled || []).join(", ") || "niets versleuteld"} · ${item.customer ? "klant" : "intern"}`)
+    .join("\n") || "Nog geen logboek.";
   els.settings.showModal();
 });
 
@@ -287,16 +293,8 @@ document.getElementById("pick-file").addEventListener("click", async () => {
   if (chosen) els.input.value = `${els.input.value} @${chosen}`.trim();
 });
 
-document.getElementById("composer").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (state.busy) return;
-  const text = els.input.value.trim();
-  if (!text) return;
+async function sendQuestion(text, attachments, task) {
   state.busy = true;
-  els.input.value = "";
-  const attachments = state.attachments;
-  state.attachments = [];
-  document.getElementById("attach-list").textContent = "";
   const chatId = await ensureChat();
   addMessage({ role: "user", content: text });
   const pending = addMessage({ role: "assistant", content: "", route: { reason: "Auto kijkt naar deze vraag…" } });
@@ -306,7 +304,15 @@ document.getElementById("composer").addEventListener("submit", async (event) => 
     const res = await fetch(`/api/chats/${chatId}/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, model: els.pick.value || "auto", attachments, work_mode: document.getElementById("work-mode").value }),
+      body: JSON.stringify({
+        text,
+        model: els.pick.value || "auto",
+        attachments,
+        work_mode: document.getElementById("work-mode").value,
+        allow_changes: document.getElementById("allow-changes").checked,
+        customer: document.getElementById("customer-work").checked,
+        task: task || null,
+      }),
     });
     if (res.status === 401) {
       els.login.hidden = false;
@@ -361,6 +367,56 @@ document.getElementById("composer").addEventListener("submit", async (event) => 
     state.busy = false;
     els.input.focus();
   }
+}
+
+document.getElementById("composer").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (state.busy) return;
+  const text = els.input.value.trim();
+  if (!text) return;
+  const attachments = state.attachments;
+  const preview = await api("/api/preview", {
+    method: "POST",
+    body: JSON.stringify({ text, attachments }),
+  });
+  if (preview.needs_approval) {
+    state.pending = { text, attachments, task: state.task || null };
+    document.getElementById("preview").hidden = false;
+    document.getElementById("preview-body").textContent = preview.preview;
+    return;
+  }
+  els.input.value = "";
+  state.attachments = [];
+  document.getElementById("attach-list").textContent = "";
+  const task = state.task || null;
+  state.task = null;
+  await sendQuestion(text, attachments, task);
+});
+
+document.getElementById("preview-send").addEventListener("click", async () => {
+  const pending = state.pending;
+  if (!pending) return;
+  document.getElementById("preview").hidden = true;
+  state.pending = null;
+  els.input.value = "";
+  state.attachments = [];
+  document.getElementById("attach-list").textContent = "";
+  await sendQuestion(pending.text, pending.attachments, pending.task);
+});
+
+for (const [id, task] of [["task-ticket", "ticket"], ["task-storing", "storing"], ["task-offerte", "offerte"], ["task-handover", "overdracht"]]) {
+  document.getElementById(id).addEventListener("click", () => {
+    state.task = task;
+    document.getElementById("attach-list").textContent = "Volgende vraag gebruikt: " + task;
+  });
+}
+
+document.getElementById("speak-answer").addEventListener("click", () => {
+  const bubbles = [...document.querySelectorAll(".msg.assistant .bubble")];
+  const text = bubbles.length ? bubbles[bubbles.length - 1].textContent : "";
+  if (!text || !window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
 });
 
 els.input.addEventListener("keydown", (event) => {

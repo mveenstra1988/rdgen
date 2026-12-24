@@ -69,6 +69,18 @@
           </label>
           <button id="pick-file" class="ghost" type="button">Bestand uit werkmap</button>
           <button id="voice" class="ghost" type="button">Spreken</button>
+          <label class="check"><input id="customer-work" type="checkbox"> Klantwerk</label>
+          <label class="check"><input id="allow-changes" type="checkbox"> Wijzigingen toestaan</label>
+          <button id="task-ticket" class="ghost" type="button">Ticket</button>
+          <button id="task-storing" class="ghost" type="button">Storing</button>
+          <button id="task-offerte" class="ghost" type="button">Offerte</button>
+          <button id="task-handover" class="ghost" type="button">Overdracht</button>
+          <button id="speak-answer" class="ghost" type="button">Voorlezen</button>
+        </div>
+        <div id="preview" class="card" hidden>
+          <h3>Dit gaat naar de AI</h3>
+          <pre id="preview-body" class="output"></pre>
+          <button id="preview-send" class="primary" type="button">Versturen</button>
         </div>
         <form id="composer" class="composer">
           <label class="ghost attach">Bijlage<input id="attach" type="file" multiple hidden></label>
@@ -195,6 +207,10 @@
       <section>
         <h3>Snelheid</h3>
         <label class="check"><input id="review-on" type="checkbox"> Lastige antwoorden laten nakijken</label>
+      </section>
+      <section>
+        <h3>Logboek</h3>
+        <pre id="audit-log" class="output"></pre>
       </section>
       <button id="save-settings" class="primary" type="button">Opslaan</button>
       <p id="settings-msg" class="hint"></p>
