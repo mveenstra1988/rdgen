@@ -87,13 +87,12 @@ async def answer_turn(
 
     workspace = (settings_mod.load().get("workspace") or "").strip()
     history = _history(chat, workspace, text)
-    from app.privacy import prepare
+    from app.privacy import prepare, restore
 
     history, privacy = prepare(history)
-    if privacy["blocked"]:
-        raise RuntimeError(privacy["reason"])
+    scrambler = privacy.get("scrambler")
     if privacy["redacted"]:
-        yield {"type": "privacy", "text": "Privacyfilter haalde klantdata weg: " + ", ".join(privacy["redacted"]) + "."}
+        yield {"type": "privacy", "text": "Privacyfilter versleutelde: " + ", ".join(privacy["redacted"]) + ". In het antwoord komt het terug."}
     errors: list[str] = []
     draft = ""
     used = decision["model"]
@@ -103,8 +102,8 @@ async def answer_turn(
             draft = ""
             async for piece in providers.stream_model(choice, history):
                 draft += piece
-                yield {"type": "token", "text": piece}
-            draft = draft.strip()
+                yield {"type": "replace", "text": restore(draft, scrambler)}
+            draft = restore(draft.strip(), scrambler)
             if not draft:
                 raise RuntimeError("Leeg antwoord")
             used = choice
@@ -135,9 +134,10 @@ async def answer_turn(
                 except Exception as exc:
                     output = str(exc)
                 results.append(f"{name}: {output}")
-            history.append({"role": "assistant", "content": draft})
-            history.append({"role": "user", "content": "Tooluitslag:\n" + "\n\n".join(results)})
-            draft = await _collect(used, history)
+            history.append({"role": "assistant", "content": scrambler.scramble(draft) if scrambler else draft})
+            tool_text = "Tooluitslag:\n" + "\n\n".join(results)
+            history.append({"role": "user", "content": scrambler.scramble(tool_text) if scrambler else tool_text})
+            draft = restore(await _collect(used, history), scrambler)
             yield {"type": "replace", "text": draft}
 
     review_note = ""
@@ -152,8 +152,10 @@ async def answer_turn(
                 "Als er een concrete fout of een duidelijk beter antwoord is, geef alleen het verbeterde antwoord.\n\n"
                 f"Vraag:\n{text}\n\nConcept:\n{draft}"
             )
+            if scrambler:
+                prompt = scrambler.scramble(prompt)
             try:
-                reviewed = await _collect(reviewer, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}])
+                reviewed = restore(await _collect(reviewer, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]), scrambler)
                 if reviewed and reviewed != draft:
                     draft = reviewed
                     review_note = f"Nagekeken door {reviewer.get('label')}."

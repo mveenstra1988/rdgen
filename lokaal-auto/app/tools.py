@@ -113,9 +113,7 @@ def web_search(query: str) -> str:
         return "Geen zoekterm."
     from app.privacy import prepare
 
-    cleaned, report = prepare([{"role": "user", "content": query}])
-    if report["blocked"]:
-        return report["reason"]
+    cleaned, _report = prepare([{"role": "user", "content": query}])
     query = cleaned[0]["content"]
     lines = _duckduckgo(query) or _wikipedia(query)
     return "\n".join(lines) or "Niets gevonden."

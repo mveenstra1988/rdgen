@@ -3,7 +3,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.privacy import prepare
+from app.privacy import prepare, restore
 
 
 def test_privacy_redacts_customer_identifiers():
@@ -19,14 +19,18 @@ def test_privacy_redacts_customer_identifiers():
     assert "0612345678" not in text
     assert "111222333" not in text
     assert "Jan Jansen" not in text
+    assert "[naam-1]" in text
     assert report["redacted"]
     assert report["blocked"] is False
+    assert "Jan Jansen" in restore(text, report["scrambler"])
+    assert "0612345678" in restore(text, report["scrambler"])
 
 
-def test_privacy_blocks_when_customer_name_cannot_be_separated():
+def test_privacy_scrambles_customer_name_and_restores_it():
     cleaned, report = prepare([{"role": "user", "content": "Het dossier van Pieter de Vries moet je samenvatten."}])
-    assert cleaned[0]["content"]
-    assert report["blocked"] is True
+    assert "Pieter de Vries" not in cleaned[0]["content"]
+    assert report["blocked"] is False
+    assert restore("Antwoord over [naam-1].", report["scrambler"]) == "Antwoord over Pieter de Vries."
 
 
 def test_privacy_filter_keeps_customer_data_away_from_model(tmp_path, monkeypatch):
@@ -51,7 +55,15 @@ def test_privacy_filter_keeps_customer_data_away_from_model(tmp_path, monkeypatc
             length = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(length)
             seen["body"] = raw.decode()
-            chunk = {"choices": [{"delta": {"content": "Gefilterd ontvangen"}}]}
+            asked = ""
+            try:
+                payload = json.loads(seen.get("body") or "{}")
+                for msg in payload.get("messages") or []:
+                    if msg.get("role") == "user":
+                        asked = msg.get("content") or ""
+            except json.JSONDecodeError:
+                asked = ""
+            chunk = {"choices": [{"delta": {"content": "Antwoord voor " + asked}}]}
             payload = f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n".encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -80,7 +92,12 @@ def test_privacy_filter_keeps_customer_data_away_from_model(tmp_path, monkeypatc
         assert res.status_code == 200
         assert "jan@voorbeeld.nl" not in seen.get("body", "")
         assert "Jan Jansen" not in seen.get("body", "")
-        assert "[email]" in seen.get("body", "")
+        assert "[email-1]" in seen.get("body", "")
+        saved = client.get(f"/api/chats/{chat['id']}").json()
+        answer = [msg for msg in saved["messages"] if msg["role"] == "assistant"][-1]
+        assert "Jan Jansen" in answer["content"]
+        assert "jan@voorbeeld.nl" in answer["content"]
+        assert "[naam-1]" not in answer["content"]
     finally:
         server.shutdown()
 

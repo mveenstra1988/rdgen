@@ -1,4 +1,4 @@
-"""Privacyfilter: klantdata gaat niet naar een AI."""
+"""Privacyfilter: klantdata gaat versleuteld naar een AI en komt in het antwoord terug."""
 
 from __future__ import annotations
 
@@ -13,15 +13,16 @@ ADDRESS = re.compile(
     r"\b[A-ZÀ-Ý][A-Za-zÀ-ÿ'’.-]+(?:straat|laan|weg|plein|gracht|kade|dreef|singel|hof)\s+\d+[A-Za-z]?\b"
 )
 LABELED_NAME = re.compile(
-    r"\b(?:klant|cliënt|client|patiënt|naam|contactpersoon)\s*[:\-]\s*([A-ZÀ-Ý][\wÀ-ÿ'’.-]+(?:\s+[A-ZÀ-Ý][\wÀ-ÿ'’.-]+){0,3})",
+    r"\b(?:klant|cliënt|client|patiënt|naam|contactpersoon)\s*[:\-]\s*([A-ZÀ-Ý][\wÀ-ÿ'’.-]+(?:\s+(?:de|van|den|der|het|ter)\s+[A-ZÀ-Ý][\wÀ-ÿ'’.-]+|\s+[A-ZÀ-Ý][\wÀ-ÿ'’.-]+){0,3})",
     re.I,
 )
-CUSTOMER = re.compile(r"\b(klant|klanten|cliënt|cliënten|client|patiënt|dossier|persoonsgegeven|persoonsgegevens)\b", re.I)
 PERSON = re.compile(
     r"\b[A-ZÀ-Ý][a-zà-ÿ'’-]{1,30}(?:\s+(?:de|van|den|der|het|ter))*\s+[A-ZÀ-Ý][a-zà-ÿ'’-]{1,30}\b"
 )
 BSN = re.compile(r"(?<!\d)\d{9}(?!\d)")
 BIRTH = re.compile(r"\b(?:geboortedatum|geboren op)\s*[:\-]?\s*\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", re.I)
+TOKEN = re.compile(r"\[(naam|email|telefoon|bsn|iban|adres|postcode|geboortedatum)-\d+\]")
+SKIP_NAMES = {"lokaal auto", "veenstra it", "lm studio", "google ai"}
 
 
 def _bsn_ok(value: str) -> bool:
@@ -31,61 +32,78 @@ def _bsn_ok(value: str) -> bool:
     return total % 11 == 0
 
 
-def _redact(text: str) -> tuple[str, list[str]]:
-    found: list[str] = []
+class Scrambler:
+    def __init__(self) -> None:
+        self.forward: dict[str, str] = {}
+        self.back: dict[str, str] = {}
+        self.counts: dict[str, int] = {}
+        self.labels: list[str] = []
 
-    def swap(pattern: re.Pattern[str], label: str, source: str, check=None) -> str:
-        def repl(match: re.Match[str]) -> str:
-            value = match.group(0)
-            if check and not check(value):
-                return value
-            found.append(label)
-            return f"[{label}]"
+    def token_for(self, label: str, value: str) -> str:
+        key = value.strip()
+        if key in self.forward:
+            return self.forward[key]
+        self.counts[label] = self.counts.get(label, 0) + 1
+        token = f"[{label}-{self.counts[label]}]"
+        self.forward[key] = token
+        self.back[token] = key
+        if label not in self.labels:
+            self.labels.append(label)
+        return token
 
-        return pattern.sub(repl, source)
+    def scramble(self, text: str) -> str:
+        def swap(pattern: re.Pattern[str], label: str, source: str, check=None) -> str:
+            def repl(match: re.Match[str]) -> str:
+                value = match.group(0)
+                if TOKEN.fullmatch(value) or (check and not check(value)):
+                    return value
+                return self.token_for(label, value)
 
-    text = swap(EMAIL, "email", text)
-    text = swap(IBAN, "iban", text)
-    text = swap(PHONE, "telefoon", text)
-    text = swap(BSN, "bsn", text, _bsn_ok)
-    text = swap(BIRTH, "geboortedatum", text)
-    text = swap(ADDRESS, "adres", text)
-    text = swap(POSTCODE, "postcode", text)
+            return pattern.sub(repl, source)
 
-    def name_repl(match: re.Match[str]) -> str:
-        found.append("naam")
-        return match.group(0).replace(match.group(1), "[naam]")
+        text = swap(EMAIL, "email", text)
+        text = swap(IBAN, "iban", text)
+        text = swap(PHONE, "telefoon", text)
+        text = swap(BSN, "bsn", text, _bsn_ok)
+        text = swap(BIRTH, "geboortedatum", text)
+        text = swap(ADDRESS, "adres", text)
+        text = swap(POSTCODE, "postcode", text)
 
-    text = LABELED_NAME.sub(name_repl, text)
-    return text, found
+        def labeled(match: re.Match[str]) -> str:
+            name = match.group(1)
+            return match.group(0).replace(name, self.token_for("naam", name))
+
+        text = LABELED_NAME.sub(labeled, text)
+
+        def person(match: re.Match[str]) -> str:
+            name = match.group(0)
+            if name.lower() in SKIP_NAMES or TOKEN.search(name):
+                return name
+            return self.token_for("naam", name)
+
+        return PERSON.sub(person, text)
+
+    def restore(self, text: str) -> str:
+        for token, value in sorted(self.back.items(), key=lambda item: len(item[0]), reverse=True):
+            text = text.replace(token, value)
+        return text
 
 
-def _still_sensitive(text: str) -> bool:
-    if EMAIL.search(text) or IBAN.search(text) or PHONE.search(text) or ADDRESS.search(text):
-        return True
-    return any(_bsn_ok(match.group(0)) for match in BSN.finditer(text))
-
-
-def prepare(messages: list[dict[str, str]]) -> tuple[list[dict[str, str]], dict[str, Any]]:
+def prepare(messages: list[dict[str, str]], scrambler: Scrambler | None = None) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    scrambler = scrambler or Scrambler()
     cleaned = []
-    labels: list[str] = []
-    blocked = False
     for msg in messages:
-        content = msg.get("content") or ""
-        redacted, found = _redact(content)
-        labels.extend(found)
-        if CUSTOMER.search(content) and PERSON.search(redacted) and not found:
-            blocked = True
-        if _still_sensitive(redacted):
-            blocked = True
-        cleaned.append({**msg, "content": redacted})
-    unique = []
-    for label in labels:
-        if label not in unique:
-            unique.append(label)
+        cleaned.append({**msg, "content": scrambler.scramble(msg.get("content") or "")})
     report = {
-        "blocked": blocked,
-        "redacted": unique,
-        "reason": "Privacyfilter: klantdata gaat niet naar een AI." if blocked else "",
+        "blocked": False,
+        "redacted": list(scrambler.labels),
+        "reason": "",
+        "scrambler": scrambler,
     }
     return cleaned, report
+
+
+def restore(text: str, scrambler: Scrambler | None) -> str:
+    if not scrambler:
+        return text
+    return scrambler.restore(text or "")

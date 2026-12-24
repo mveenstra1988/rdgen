@@ -25,7 +25,7 @@ De eerste keer heeft de app de lokale modelruntime van LM Studio nodig. Daarna d
 - Een Gemini-abonnement, via de officiële Antigravity CLI (`agy`) als die al is ingelogd
 - Skills, regels en routers uit Claude, Cursor en de gekozen werkmap
 - Meerdere abonnementen van Claude, ChatGPT, Cursor of de Gemini CLI. Elk extra abonnement krijgt een eigen map. Jij logt zelf in met het getoonde commando. Antigravity houdt één login per computer. Bij een limiet neemt het volgende abonnement het over.
-- Een privacyfilter dat altijd aan staat. Klantdata zoals e-mail, telefoon, BSN, IBAN en adres gaat niet naar een AI. Als de data niet veilig te scheiden is, stopt de vraag.
+- Een privacyfilter dat altijd aan staat. Namen, telefoonnummers, e-mail, BSN, IBAN en adres gaan versleuteld naar de AI. In het antwoord worden ze weer teruggezet. De AI zelf blijft gewoon bruikbaar.
 
 Een login in de browser is niet genoeg. Voor een abonnement gebruikt deze tool het officiële programma op je computer: `claude`, `codex`, `agent` of `agy`. Er worden geen sleutels gevraagd en geen cookies of verborgen tokens uitgelezen.
 

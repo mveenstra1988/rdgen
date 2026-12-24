@@ -313,8 +313,7 @@ async def stream_model(choice: dict[str, Any], messages: list[dict[str, str]]) -
     from app.privacy import prepare
 
     messages, report = prepare(messages)
-    if report["blocked"]:
-        raise RuntimeError(report["reason"])
+    scrambler = report.get("scrambler")
     provider = choice["provider"]
     if provider == "lmstudio":
         cfg = settings_mod.load()
