@@ -613,7 +613,36 @@ async function loadModels() {
   document.getElementById("model-note").textContent = data.runtime
     ? (data.server ? "De modelserver draait." : "De modelserver staat uit.")
     : "De lokale modelruntime ontbreekt nog. Installeer LM Studio één keer. Daarna downloadt en start Lokaal Auto de modellen zelf.";
+  document.getElementById("server-line").textContent = data.server
+    ? `Server aan op ${data.endpoint || "http://127.0.0.1:1234/v1"}.`
+    : "Server uit.";
   renderLibrary(data);
+  renderDisk(data);
+}
+
+function loadOptions() {
+  const raw = document.getElementById("load-context").value.trim();
+  return {
+    context_length: raw ? Number(raw) : 0,
+    gpu: document.getElementById("load-gpu").value || "max",
+  };
+}
+
+function renderDisk(data) {
+  const box = document.getElementById("disk-list");
+  box.innerHTML = "";
+  const rows = data.disk || [];
+  if (!rows.length) {
+    box.textContent = "Nog geen modellen op schijf.";
+    return;
+  }
+  for (const item of rows) {
+    const row = document.createElement("article");
+    row.className = "card model-row";
+    const size = item.size_bytes ? `${(item.size_bytes / 1e9).toFixed(2)} GB` : "grootte onbekend";
+    row.innerHTML = `<div><strong>${item.label || item.id}</strong><p class="hint">${item.id} · ${size}${item.params ? " · " + item.params : ""}${item.arch ? " · " + item.arch : ""}</p></div>`;
+    box.appendChild(row);
+  }
 }
 
 function renderLibrary(data) {
@@ -659,7 +688,8 @@ function renderLibrary(data) {
 async function modelAction(path, model, btn) {
   btn.disabled = true;
   try {
-    const result = await api(path, { method: "POST", body: JSON.stringify({ model }) });
+    const payload = path === "/api/local/load" ? { model, ...loadOptions() } : { model };
+    const result = await api(path, { method: "POST", body: JSON.stringify(payload) });
     document.getElementById("model-note").textContent = result.detail || "";
   } catch (e) {
     document.getElementById("model-note").textContent = e.message;
@@ -671,7 +701,8 @@ async function downloadModel(model, btn) {
   btn.disabled = true;
   btn.textContent = "Bezig…";
   try {
-    const job = await api("/api/local/download", { method: "POST", body: JSON.stringify({ model }) });
+    const format = document.getElementById("discover-format").value;
+    const job = await api("/api/local/download", { method: "POST", body: JSON.stringify({ model, format }) });
     for (let i = 0; i < 600; i++) {
       await new Promise((r) => setTimeout(r, 1500));
       const state = await api(`/api/local/jobs/${job.id}`);
@@ -698,6 +729,96 @@ document.getElementById("model-download-search").addEventListener("click", async
 document.getElementById("prepare-models").addEventListener("click", async () => {
   await api("/api/local/prepare", { method: "POST", body: "{}" });
   await loadModels();
+});
+
+document.getElementById("discover-run").addEventListener("click", async () => {
+  const query = document.getElementById("discover-search").value.trim();
+  const format = document.getElementById("discover-format").value;
+  const box = document.getElementById("discover-list");
+  box.textContent = "Zoeken…";
+  try {
+    const data = await api(`/api/local/search?q=${encodeURIComponent(query)}&format=${encodeURIComponent(format)}`);
+    box.innerHTML = "";
+    if (!(data.models || []).length) {
+      box.textContent = "Geen modellen gevonden.";
+      return;
+    }
+    for (const item of data.models) {
+      const row = document.createElement("article");
+      row.className = "card model-row";
+      const fit = item.need_gb ? (item.fits ? `Past, ongeveer ${item.need_gb} GB.` : `Vraagt ongeveer ${item.need_gb} GB.`) : "Grootte onbekend tot download.";
+      row.innerHTML = `<div><strong>${item.id}</strong><p class="hint">${item.downloads} downloads · ${fit}</p></div>`;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "primary";
+      btn.textContent = "Downloaden";
+      btn.addEventListener("click", () => downloadModel(item.id, btn));
+      row.appendChild(btn);
+      box.appendChild(row);
+    }
+  } catch (e) {
+    box.textContent = e.message;
+  }
+});
+
+document.getElementById("import-run").addEventListener("click", async () => {
+  const path = document.getElementById("import-path").value.trim();
+  try {
+    const result = await api("/api/local/import", { method: "POST", body: JSON.stringify({ path }) });
+    document.getElementById("model-note").textContent = result.detail || "";
+  } catch (e) {
+    document.getElementById("model-note").textContent = e.message;
+  }
+  await loadModels();
+});
+
+document.getElementById("unload-all").addEventListener("click", async () => {
+  try {
+    const result = await api("/api/local/unload-all", { method: "POST", body: "{}" });
+    document.getElementById("model-note").textContent = result.detail || "";
+  } catch (e) {
+    document.getElementById("model-note").textContent = e.message;
+  }
+  await loadModels();
+});
+
+document.getElementById("server-start").addEventListener("click", async () => {
+  const result = await api("/api/local/server", { method: "POST", body: JSON.stringify({ role: "start" }) });
+  document.getElementById("runtime-output").textContent = result.detail || "";
+  await loadModels();
+});
+
+document.getElementById("server-stop").addEventListener("click", async () => {
+  const result = await api("/api/local/server", { method: "POST", body: JSON.stringify({ role: "stop" }) });
+  document.getElementById("runtime-output").textContent = result.detail || "";
+  await loadModels();
+});
+
+document.getElementById("runtime-list").addEventListener("click", async () => {
+  const result = await api("/api/local/runtime");
+  document.getElementById("runtime-output").textContent = result.detail || "";
+});
+
+document.getElementById("runtime-update").addEventListener("click", async () => {
+  const result = await api("/api/local/runtime/update", { method: "POST", body: "{}" });
+  document.getElementById("runtime-output").textContent = result.detail || "";
+});
+
+document.getElementById("server-logs").addEventListener("click", async () => {
+  const result = await api("/api/local/logs");
+  document.getElementById("runtime-output").textContent = result.detail || "";
+});
+
+document.getElementById("compare-run").addEventListener("click", async () => {
+  const models = [document.getElementById("compare-a").value.trim(), document.getElementById("compare-b").value.trim()];
+  const prompt = document.getElementById("compare-prompt").value.trim();
+  try {
+    const data = await api("/api/local/compare", { method: "POST", body: JSON.stringify({ prompt, models }) });
+    document.getElementById("compare-left").textContent = `${data.results[0].model}\n\n${data.results[0].text}`;
+    document.getElementById("compare-right").textContent = `${data.results[1].model}\n\n${data.results[1].text}`;
+  } catch (e) {
+    document.getElementById("compare-left").textContent = e.message;
+  }
 });
 
 async function loadBots() {

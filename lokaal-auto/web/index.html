@@ -109,11 +109,74 @@
           <h2>Alle modellen</h2>
           <p>Kies een model uit de lijst, of zoek op naam. Downloaden en laden gebeurt via de lokale runtime van LM Studio.</p>
         </div>
+        <div class="hero">
+          <h2>Ontdekken</h2>
+          <p>Zoek in dezelfde modelbron als LM Studio: Hugging Face. Kies GGUF of MLX, en download daarna.</p>
+        </div>
         <div class="row">
-          <input id="model-search" placeholder="Zoek een model, of plak een Hugging Face-link">
+          <input id="discover-search" placeholder="Zoek een model, bijvoorbeeld qwen of gemma">
+          <select id="discover-format">
+            <option value="">Alle formaten</option>
+            <option value="gguf">GGUF</option>
+            <option value="mlx">MLX</option>
+          </select>
+          <button id="discover-run" class="primary" type="button">Zoeken</button>
+        </div>
+        <div id="discover-list" class="model-list"></div>
+        <div class="row">
+          <input id="model-search" placeholder="Zoek in de lijst hieronder, of plak een Hugging Face-link">
           <button id="model-download-search" class="primary" type="button">Downloaden</button>
         </div>
         <div id="model-list" class="model-list"></div>
+        <div class="hero">
+          <h2>Laden</h2>
+          <p>Zelfde keuzes als bij het laden in LM Studio: contextlengte en hoeveel er naar de GPU gaat.</p>
+        </div>
+        <div class="row">
+          <input id="load-context" type="number" min="1" placeholder="Contextlengte, leeg is standaard">
+          <select id="load-gpu">
+            <option value="max">GPU max</option>
+            <option value="auto">GPU auto</option>
+            <option value="off">GPU uit</option>
+            <option value="0.5">GPU half</option>
+          </select>
+        </div>
+        <div class="hero">
+          <h2>Mijn modellen</h2>
+          <p>Wat al op schijf staat. Importeer een eigen modelbestand, of haal alles uit het geheugen.</p>
+        </div>
+        <div id="disk-list" class="model-list"></div>
+        <div class="row">
+          <input id="import-path" placeholder="Pad naar een modelbestand, bijvoorbeeld /Users/jij/Downloads/model.gguf">
+          <button id="import-run" class="ghost" type="button">Importeren</button>
+          <button id="unload-all" class="ghost" type="button">Alles uit geheugen</button>
+        </div>
+        <div class="hero">
+          <h2>Server en runtime</h2>
+          <p id="server-line">De lokale server wordt bekeken.</p>
+        </div>
+        <div class="row">
+          <button id="server-start" class="primary" type="button">Server starten</button>
+          <button id="server-stop" class="ghost" type="button">Server stoppen</button>
+          <button id="runtime-list" class="ghost" type="button">Runtimes tonen</button>
+          <button id="runtime-update" class="ghost" type="button">Runtime bijwerken</button>
+          <button id="server-logs" class="ghost" type="button">Serverlog</button>
+        </div>
+        <pre id="runtime-output" class="output"></pre>
+        <div class="hero">
+          <h2>Vergelijken</h2>
+          <p>Stuur dezelfde vraag naar twee geladen modellen, zoals in de Playground.</p>
+        </div>
+        <div class="row">
+          <input id="compare-a" placeholder="Eerste model">
+          <input id="compare-b" placeholder="Tweede model">
+        </div>
+        <textarea id="compare-prompt" rows="3" placeholder="De vraag voor beide modellen"></textarea>
+        <button id="compare-run" class="primary" type="button">Vergelijken</button>
+        <div class="split">
+          <pre id="compare-left" class="output"></pre>
+          <pre id="compare-right" class="output"></pre>
+        </div>
         <p id="model-note" class="hint"></p>
         <button id="prepare-models" class="primary" type="button">Server starten en geladen modellen klaarzetten</button>
       </section>

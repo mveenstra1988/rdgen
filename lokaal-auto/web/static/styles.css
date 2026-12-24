@@ -55,7 +55,8 @@ button { cursor: pointer; }
 .hero h2 { font-size: 2rem; margin: 8px 0; letter-spacing: -0.03em; }
 .hero p, .hint { max-width: 680px; }
 .cards, .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-#view-models .row input { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; background: rgba(255,255,255,0.04); }
+#view-models .row input, #view-models .row select, #compare-prompt { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; background: rgba(255,255,255,0.04); }
+#compare-prompt { width: 100%; }
 .model-list { display: flex; flex-direction: column; gap: 8px; }
 .card {
   border-radius: 20px; padding: 18px;

@@ -58,6 +58,13 @@ class ChatIn(BaseModel):
 class LocalIn(BaseModel):
     role: str = "chat"
     model: str = ""
+    context_length: int = 0
+    gpu: str = "max"
+    estimate_only: bool = False
+    format: str = ""
+    path: str = ""
+    prompt: str = ""
+    models: list[str] = []
 
 
 class BotIn(BaseModel):
@@ -314,7 +321,7 @@ async def local_prepare():
 async def local_download(body: LocalIn):
     if body.model.strip():
         try:
-            return runtime.start_model_download(body.model)
+            return runtime.start_model_download(body.model, body.format)
         except RuntimeError as exc:
             raise HTTPException(400, str(exc)) from exc
     role = "code" if body.role == "code" else "chat"
@@ -324,12 +331,76 @@ async def local_download(body: LocalIn):
 @app.post("/api/local/load")
 async def local_load(body: LocalIn):
     try:
-        result = await runtime.load_model(body.model)
+        result = await runtime.load_model(
+            body.model,
+            context_length=body.context_length,
+            gpu=body.gpu or "max",
+            estimate_only=body.estimate_only,
+        )
     except RuntimeError as exc:
         raise HTTPException(400, str(exc)) from exc
     if not result.get("ok"):
         raise HTTPException(400, result.get("detail") or "Laden lukte niet.")
     return result
+
+
+@app.get("/api/local/search")
+async def local_search(q: str = "", format: str = ""):
+    try:
+        return {"models": await runtime.search_models(q, format)}
+    except Exception as exc:
+        raise HTTPException(400, f"Zoeken lukte niet: {exc}") from exc
+
+
+@app.post("/api/local/import")
+async def local_import(body: LocalIn):
+    try:
+        result = await runtime.import_model(body.path)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("detail") or "Importeren lukte niet.")
+    return result
+
+
+@app.post("/api/local/unload-all")
+async def local_unload_all():
+    result = await runtime.unload_all()
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("detail") or "Uit het geheugen halen lukte niet.")
+    return result
+
+
+@app.post("/api/local/server")
+async def local_server(body: LocalIn):
+    if body.role == "stop":
+        return await runtime.stop_owned_or_running()
+    return await runtime.start_server()
+
+
+@app.get("/api/local/runtime")
+async def local_runtime():
+    return await runtime.runtime_list()
+
+
+@app.post("/api/local/runtime/update")
+async def local_runtime_update():
+    return await runtime.runtime_update()
+
+
+@app.get("/api/local/logs")
+async def local_logs():
+    return await runtime.server_logs()
+
+
+@app.post("/api/local/compare")
+async def local_compare(body: LocalIn):
+    if not body.prompt.strip() or len(body.models) < 2:
+        raise HTTPException(400, "Kies twee modellen en een vraag.")
+    try:
+        return {"results": await runtime.compare_models(body.prompt, body.models)}
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.post("/api/local/unload")

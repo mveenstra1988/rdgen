@@ -9,6 +9,7 @@ import re
 import shutil
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 from app.recommend import catalog_models, recommend
@@ -214,18 +215,21 @@ def start_download(role: str) -> dict[str, Any]:
     return _jobs[job_id]
 
 
-def start_model_download(model: str) -> dict[str, Any]:
+def start_model_download(model: str, fmt: str = "") -> dict[str, Any]:
     model = clean_model(model)
     job_id = f"model-{int(time.time())}"
     _jobs[job_id] = {"id": job_id, "model": model, "state": "bezig", "detail": "Download gestart."}
-    threading.Thread(target=lambda: asyncio.run(_download_model_job(job_id, model)), daemon=True).start()
+    threading.Thread(target=lambda: asyncio.run(_download_model_job(job_id, model, fmt)), daemon=True).start()
     return _jobs[job_id]
 
 
-async def _download_model_job(job_id: str, model: str) -> None:
+async def _download_model_job(job_id: str, model: str, fmt: str = "") -> None:
     args = ["get", model, "-y"]
-    if os.uname().machine == "arm64":
+    fmt = (fmt or "").strip().lower()
+    if fmt == "mlx" or (not fmt and os.uname().machine == "arm64"):
         args.append("--mlx")
+    elif fmt == "gguf":
+        args.append("--gguf")
     code, text = await _run(args, timeout=60 * 60)
     if code != 0:
         _jobs[job_id] = {"id": job_id, "model": model, "state": "fout", "detail": text[-500:] or "Download mislukt."}
@@ -239,19 +243,49 @@ async def _download_model_job(job_id: str, model: str) -> None:
     }
 
 
-async def load_model(model: str) -> dict[str, Any]:
+def _gpu_value(raw: str) -> str:
+    value = (raw or "max").strip().lower()
+    if value in {"max", "auto", "off"}:
+        return value
+    try:
+        number = float(value)
+    except ValueError as exc:
+        raise RuntimeError("GPU-stand is max, auto, off of een getal van 0 tot 1.") from exc
+    if number < 0 or number > 1:
+        raise RuntimeError("GPU-stand is max, auto, off of een getal van 0 tot 1.")
+    return str(number)
+
+
+async def load_model(
+    model: str,
+    *,
+    context_length: int = 0,
+    gpu: str = "max",
+    estimate_only: bool = False,
+) -> dict[str, Any]:
     model = clean_model(model)
-    await start_server()
+    gpu = _gpu_value(gpu)
+    if not estimate_only:
+        await start_server()
     names = await downloaded()
     if not _has_model(names, model):
         return {"ok": False, "detail": f"{model} is nog niet gedownload.", "need_download": True}
-    if not recommend()["load_both"]:
+    if not estimate_only and not recommend()["load_both"]:
         await _run(["unload", "--all"], timeout=20)
         _loaded.clear()
     ident = re.sub(r"[^A-Za-z0-9._-]+", "-", model.split("/")[-1])[:40] or "model"
-    code, text = await _run(["load", model, "--gpu", "max", "--identifier", ident, "-y"], timeout=180)
+    args = ["load", model, "--gpu", gpu, "--identifier", ident, "-y"]
+    if context_length:
+        if context_length < 1 or context_length > 1_000_000:
+            raise RuntimeError("Contextlengte moet tussen 1 en 1000000 liggen.")
+        args.extend(["--context-length", str(context_length)])
+    if estimate_only:
+        args.append("--estimate-only")
+    code, text = await _run(args, timeout=180)
     if code != 0:
         return {"ok": False, "detail": text or "Laden lukte niet."}
+    if estimate_only:
+        return {"ok": True, "detail": text or "Schatting klaar.", "estimate": text}
     _loaded[ident] = model
     from app import providers
 
@@ -294,6 +328,149 @@ async def _download_job(job_id: str, role: str) -> None:
 
 def job(job_id: str) -> dict[str, Any] | None:
     return _jobs.get(job_id)
+
+
+async def downloaded_info() -> list[dict[str, Any]]:
+    code, text = await _run(["ls", "--json"], timeout=8)
+    if code != 0:
+        return []
+    rows = []
+    for item in _json_items(text):
+        if not isinstance(item, dict):
+            key = _model_key(item)
+            if key:
+                rows.append({"id": key, "label": key, "size_bytes": 0, "params": "", "arch": ""})
+            continue
+        key = _model_key(item)
+        if not key:
+            continue
+        rows.append(
+            {
+                "id": key,
+                "label": str(item.get("displayName") or item.get("display_name") or key),
+                "size_bytes": int(item.get("sizeBytes") or item.get("size_bytes") or 0),
+                "params": str(item.get("paramsString") or item.get("params") or ""),
+                "arch": str(item.get("architecture") or item.get("arch") or ""),
+                "path": str(item.get("path") or ""),
+            }
+        )
+    return rows
+
+
+async def search_models(query: str, fmt: str = "") -> list[dict[str, Any]]:
+    import httpx
+
+    query = (query or "").strip()
+    if not query:
+        return []
+    fixture = os.environ.get("LOKAAL_AUTO_HF_SEARCH", "").strip()
+    if fixture:
+        data = json.loads(Path(fixture).read_text(encoding="utf-8"))
+    else:
+        params = {"search": query, "limit": 20, "sort": "downloads", "direction": "-1"}
+        async with httpx.AsyncClient(timeout=12) as client:
+            res = await client.get("https://huggingface.co/api/models", params=params)
+            res.raise_for_status()
+            data = res.json()
+    memory = float(recommend().get("memory_gb") or 0)
+    rows = []
+    for item in data if isinstance(data, list) else []:
+        model_id = str(item.get("id") or "")
+        tags = [str(tag).lower() for tag in item.get("tags") or []]
+        if fmt == "gguf" and "gguf" not in tags and "gguf" not in model_id.lower():
+            continue
+        if fmt == "mlx" and "mlx" not in tags and "mlx" not in model_id.lower():
+            continue
+        need = _guess_gb(model_id)
+        rows.append(
+            {
+                "id": model_id,
+                "downloads": int(item.get("downloads") or 0),
+                "tags": tags[:6],
+                "need_gb": need,
+                "fits": need == 0 or memory >= need,
+            }
+        )
+    return rows
+
+
+def _guess_gb(model_id: str) -> float:
+    match = re.search(r"(\d+(?:\.\d+)?)\s*[bB]\b", model_id.replace("_", "-"))
+    if not match:
+        return 0
+    params = float(match.group(1))
+    return round(params * 0.7 + 1.5, 1)
+
+
+async def import_model(path: str) -> dict[str, Any]:
+    source = Path(path).expanduser()
+    if not source.is_file() or source.suffix.lower() not in {".gguf", ".bin", ".safetensors"}:
+        raise RuntimeError("Kies een bestaand modelbestand, bijvoorbeeld een .gguf.")
+    code, text = await _run(["import", str(source), "--copy", "-y"], timeout=120)
+    if code != 0:
+        return {"ok": False, "detail": text or "Importeren lukte niet."}
+    return {"ok": True, "detail": text or f"{source.name} geïmporteerd."}
+
+
+async def unload_all() -> dict[str, Any]:
+    code, text = await _run(["unload", "--all"], timeout=30)
+    _loaded.clear()
+    from app import providers
+
+    providers.clear_catalog_cache()
+    if code != 0:
+        return {"ok": False, "detail": text or "Uit het geheugen halen lukte niet."}
+    return {"ok": True, "detail": "Alle modellen zijn uit het geheugen."}
+
+
+async def stop_owned_or_running() -> dict[str, Any]:
+    code, text = await _run(["server", "stop"], timeout=15)
+    global _owned_server
+    _owned_server = False
+    if code != 0 and await server_online():
+        return {"ok": False, "detail": text or "Server stopte niet."}
+    return {"ok": True, "detail": text or "Server gestopt."}
+
+
+async def runtime_list() -> dict[str, Any]:
+    code, text = await _run(["runtime", "ls"], timeout=15)
+    return {"ok": code == 0, "detail": text or "Geen runtime-lijst."}
+
+
+async def runtime_update() -> dict[str, Any]:
+    code, text = await _run(["runtime", "update"], timeout=300)
+    return {"ok": code == 0, "detail": text or "Runtime bijgewerkt."}
+
+
+async def server_logs() -> dict[str, Any]:
+    code, text = await _run(["log", "stream"], timeout=2)
+    if code not in {0, 124} and not text:
+        return {"ok": False, "detail": "Geen serverlog."}
+    return {"ok": True, "detail": text[-4000:] or "Nog geen logregels."}
+
+
+async def compare_models(prompt: str, models: list[str]) -> list[dict[str, str]]:
+    import httpx
+
+    from app import settings as settings_mod
+
+    url = (settings_mod.load().get("lmstudio_url") or "").rstrip("/")
+    results = []
+    async with httpx.AsyncClient(timeout=120) as client:
+        for model in models[:3]:
+            model = clean_model(model)
+            try:
+                res = await client.post(
+                    f"{url}/chat/completions",
+                    json={"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": 400},
+                )
+                res.raise_for_status()
+                data = res.json()
+                text = (((data.get("choices") or [{}])[0]).get("message") or {}).get("content") or ""
+            except Exception as exc:
+                text = str(exc)
+            results.append({"model": model, "text": text})
+    return results
 
 
 async def snapshot() -> dict[str, Any]:
@@ -340,4 +517,6 @@ async def snapshot() -> dict[str, Any]:
         "chat_ready": _has_model(names, rec["chat"]["model"]),
         "code_ready": _has_model(names, rec["code"]["model"]),
         "jobs": list(_jobs.values())[-6:],
+        "disk": await downloaded_info() if runtime else [],
+        "endpoint": "http://127.0.0.1:1234/v1",
     }

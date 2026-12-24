@@ -25,6 +25,8 @@ def _stub(tmp_path: Path) -> Path:
         "    data['downloaded'].append(args[1])\n"
         "    json.dump(data, open(path, 'w'))\n"
         "    print('gedownload')\n"
+        "elif args[:1] == ['load'] and '--estimate-only' in args:\n"
+        "    print('Geschat geheugen: 4 GB')\n"
         "elif args[:1] == ['load']:\n"
         "    data['loaded'].append(args[1])\n"
         "    json.dump(data, open(path, 'w'))\n"
@@ -35,6 +37,14 @@ def _stub(tmp_path: Path) -> Path:
         "    print('uit')\n"
         "elif args[:2] == ['server', 'start']:\n"
         "    print('server')\n"
+        "elif args[:2] == ['server', 'stop']:\n"
+        "    print('gestopt')\n"
+        "elif args[:2] == ['runtime', 'ls']:\n"
+        "    print('llama.cpp')\n"
+        "elif args[:1] == ['import']:\n"
+        "    data['downloaded'].append(args[1])\n"
+        "    json.dump(data, open(path, 'w'))\n"
+        "    print('geimporteerd')\n"
         "else:\n"
         "    print('ok')\n",
         encoding="utf-8",
@@ -81,3 +91,20 @@ def test_model_list_download_load_and_unload(tmp_path, monkeypatch):
     assert loaded.status_code == 200
     bad = client.post("/api/local/download", json={"model": "../geheim"})
     assert bad.status_code == 400
+    estimate = client.post("/api/local/load", json={"model": chosen, "estimate_only": True, "gpu": "auto", "context_length": 4096})
+    assert estimate.status_code == 200
+    assert "Geschat" in estimate.json()["detail"]
+    model_file = tmp_path / "eigen.gguf"
+    model_file.write_bytes(b"gguf")
+    imported = client.post("/api/local/import", json={"path": str(model_file)})
+    assert imported.status_code == 200
+    runtime = client.get("/api/local/runtime")
+    assert "llama.cpp" in runtime.json()["detail"]
+    stopped = client.post("/api/local/server", json={"role": "stop"})
+    assert stopped.status_code == 200
+    found = tmp_path / "hf.json"
+    found.write_text(json.dumps([{"id": "qwen/qwen-test-4b", "downloads": 12, "tags": ["gguf"]}]), encoding="utf-8")
+    monkeypatch.setenv("LOKAAL_AUTO_HF_SEARCH", str(found))
+    search = client.get("/api/local/search", params={"q": "qwen", "format": "gguf"})
+    assert search.status_code == 200
+    assert search.json()["models"][0]["id"] == "qwen/qwen-test-4b"
