@@ -103,6 +103,11 @@
           <label class="check"><input id="research-on" type="checkbox"> Onderzoek</label>
           <label class="check"><input id="thinking-on" type="checkbox"> Nadenken</label>
           <label class="check"><input id="incognito-on" type="checkbox"> Zonder geschiedenis</label>
+          <label class="check"><input id="study-on" type="checkbox"> Studiemodus</label>
+          <button id="regen-answer" class="ghost" type="button">Opnieuw</button>
+          <button id="copy-answer" class="ghost" type="button">Antwoord kopiëren</button>
+          <button id="archive-chat" class="ghost" type="button">Archiveren</button>
+          <button id="keep-chat" class="ghost" type="button">Gesprek bewaren</button>
         </div>
         <div id="slash-menu" class="slash-menu" hidden></div>
         <p id="image-note" class="hint"></p>
@@ -130,8 +135,32 @@
           <h3>Project</h3>
           <input id="project-name" placeholder="Naam van het project">
           <textarea id="project-instructions" rows="3" placeholder="Instructies die bij elk gesprek in dit project horen"></textarea>
+          <label>Geheugen van dit project
+            <select id="project-memory">
+              <option value="default">Gewoon geheugen</option>
+              <option value="project">Alleen dit project</option>
+            </select>
+          </label>
+          <label class="ghost attach">Projectbestand<input id="project-file" type="file" hidden></label>
+          <p id="project-files" class="hint"></p>
           <button id="project-save" class="primary" type="button">Project bewaren</button>
           <p id="project-msg" class="hint"></p>
+        </aside>
+        <aside class="card">
+          <h3>Taken</h3>
+          <p class="hint">Een taak start vanzelf zolang deze app open is. Hij kijkt eerst, en wijzigt niets.</p>
+          <input id="task-text" placeholder="Wat moet er gebeuren?">
+          <div class="row">
+            <input id="task-minutes" type="number" min="1" value="30" placeholder="Minuten">
+            <label class="check"><input id="task-repeat" type="checkbox"> Herhalen</label>
+            <button id="task-save" class="ghost" type="button">Taak plannen</button>
+          </div>
+          <ul id="task-list" class="plain"></ul>
+        </aside>
+        <aside class="card">
+          <h3>Bibliotheek</h3>
+          <p class="hint">Bijlagen en gemaakte beelden van deze app.</p>
+          <ul id="library-list" class="plain"></ul>
         </aside>
       </section>
 

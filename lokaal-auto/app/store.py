@@ -37,6 +37,8 @@ def list_chats(query: str = "", project_id: str = "", include_incognito: bool = 
             continue
         if chat.get("incognito") and not include_incognito:
             continue
+        if chat.get("archived") and not include_incognito:
+            continue
         if project_id and chat.get("project_id") != project_id:
             continue
         blob = str(chat.get("title") or "")
@@ -51,6 +53,7 @@ def list_chats(query: str = "", project_id: str = "", include_incognito: bool = 
                 "updated": chat.get("updated"),
                 "project_id": chat.get("project_id") or "",
                 "style": chat.get("style") or "gewoon",
+                "archived": bool(chat.get("archived")),
             }
         )
     return found
@@ -85,6 +88,11 @@ def create_chat(
         "work_mode": "agent",
         "permission": "vragen",
         "thinking": False,
+        "study": False,
+        "goal": "",
+        "personalized": True,
+        "archived": False,
+        "approve_once": False,
     }
     chats.append(chat)
     _write(chats_path(), chats)

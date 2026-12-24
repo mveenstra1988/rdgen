@@ -573,7 +573,17 @@ async def _run_cli(
         binary = _cli_bin(["codex"])
         if not binary:
             raise RuntimeError("Codex CLI niet gevonden.")
-        argv = [binary, "exec", "--ephemeral", "--sandbox", "workspace-write" if agent else "read-only"]
+        argv = [
+            binary,
+            "exec",
+            "--ephemeral",
+            "--sandbox",
+            "workspace-write" if agent else "read-only",
+            "--ask-for-approval",
+            "never" if agent else "on-request",
+        ]
+        if model and model not in {"codex", "auto"}:
+            argv.extend(["--model", model])
         if agent:
             argv.extend(["-C", cwd or workspace])
         argv.append(prompt)

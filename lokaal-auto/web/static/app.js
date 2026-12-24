@@ -69,6 +69,33 @@ function addMessage(msg) {
   wrap.innerHTML = `${route}<ol class="steps"></ol><div class="bubble">${renderMarkdown(msg.content || "")}</div>`;
   const steps = msg.steps || msg.route?.steps || [];
   for (const step of steps) addStep(wrap, step);
+  if (msg.role === "user" && msg.id) {
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "ghost";
+    edit.textContent = "Bewerken";
+    edit.addEventListener("click", () => editMessage(msg.id, msg.content || ""));
+    wrap.appendChild(edit);
+  }
+  if (msg.role === "assistant" && msg.id) {
+    const vote = document.createElement("div");
+    vote.className = "row";
+    for (const [label, value] of [["Goed", "up"], ["Niet goed", "down"]]) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ghost";
+      btn.textContent = msg.vote === value ? label + " ✓" : label;
+      btn.addEventListener("click", async () => {
+        await api(`/api/chats/${state.chatId}/feedback`, {
+          method: "POST",
+          body: JSON.stringify({ message_id: msg.id, vote: value }),
+        });
+        btn.textContent = label + " ✓";
+      });
+      vote.appendChild(btn);
+    }
+    wrap.appendChild(vote);
+  }
   els.thread.appendChild(wrap);
   els.thread.scrollTop = els.thread.scrollHeight;
   return wrap;
@@ -129,6 +156,8 @@ async function refreshProjects() {
   if (chosen) {
     document.getElementById("project-name").value = chosen.name || "";
     document.getElementById("project-instructions").value = chosen.instructions || "";
+    document.getElementById("project-memory").value = chosen.memory_mode || "default";
+    document.getElementById("project-files").textContent = (chosen.files || []).map((item) => item.name).join(", ");
   }
 }
 
@@ -285,6 +314,7 @@ document.getElementById("project-save").addEventListener("click", async () => {
         id: state.projectId,
         name: document.getElementById("project-name").value,
         instructions: document.getElementById("project-instructions").value,
+        memory_mode: document.getElementById("project-memory").value,
       }),
     });
     msg.textContent = "Project bewaard.";
@@ -420,6 +450,7 @@ async function sendQuestion(text, attachments, task) {
         research: document.getElementById("research-on").checked,
         thinking: document.getElementById("thinking-on").checked,
         style: document.getElementById("style-pick").value,
+        study: document.getElementById("study-on").checked,
       }),
     });
     if (res.status === 401) {
@@ -1098,6 +1129,8 @@ async function boot() {
     await refreshStatus();
     await refreshProjects();
     await refreshChats();
+    await refreshTasks();
+    await refreshLibrary();
     const chats = await api("/api/chats");
     if (chats.chats[0]) await openChat(chats.chats[0].id);
     else showEmpty();
@@ -1129,7 +1162,7 @@ document.getElementById("artifact-save").addEventListener("click", () => {
   URL.revokeObjectURL(link.href);
 });
 
-const SLASH = ["/help", "/clear", "/compact", "/plan", "/init", "/memory", "/model", "/permissions", "/resume", "/rename", "/export", "/status", "/context", "/diff", "/doctor", "/mcp", "/skills", "/style", "/project", "/research", "/effort", "/branch", "/rewind", "/btw", "/agents"];
+const SLASH = ["/help", "/clear", "/compact", "/plan", "/init", "/memory", "/model", "/permissions", "/resume", "/rename", "/export", "/status", "/context", "/diff", "/doctor", "/mcp", "/skills", "/style", "/project", "/research", "/effort", "/branch", "/rewind", "/btw", "/agents", "/fork", "/copy", "/archive", "/delete", "/mention", "/cd", "/pwd", "/goal", "/recap", "/memories", "/approve", "/usage"];
 
 function showSlash() {
   const menu = document.getElementById("slash-menu");
@@ -1157,5 +1190,138 @@ function showSlash() {
 }
 
 els.input.addEventListener("input", showSlash);
+
+async function readStream(res, pending) {
+  const bubble = pending.querySelector(".bubble");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  let answer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const parts = buf.split("\n\n");
+    buf = parts.pop() || "";
+    for (const part of parts) {
+      const line = part.split("\n").find((l) => l.startsWith("data:"));
+      if (!line) continue;
+      const event = JSON.parse(line.slice(5).trim());
+      if (event.type === "replace") {
+        answer = event.text;
+        bubble.innerHTML = renderMarkdown(answer);
+      } else if (event.type === "step") {
+        addStep(pending, event.text);
+      } else if (event.type === "done" && event.reload && event.chat?.id) {
+        await openChat(event.chat.id);
+      }
+    }
+  }
+  return answer;
+}
+
+async function editMessage(id, current) {
+  const text = window.prompt("Pas de vraag aan", current);
+  if (!text || !state.chatId) return;
+  await api(`/api/chats/${state.chatId}/edit`, {
+    method: "POST",
+    body: JSON.stringify({ message_id: id, text }),
+  });
+  await openChat(state.chatId);
+  document.getElementById("regen-answer").click();
+}
+
+document.getElementById("regen-answer").addEventListener("click", async () => {
+  if (!state.chatId || state.busy) return;
+  state.busy = true;
+  const pending = addMessage({ role: "assistant", content: "", route: { reason: "Opnieuw…" } });
+  try {
+    const res = await fetch(`/api/chats/${state.chatId}/regenerate`, { method: "POST" });
+    await readStream(res, pending);
+    await openChat(state.chatId);
+  } finally {
+    state.busy = false;
+  }
+});
+
+document.getElementById("copy-answer").addEventListener("click", async () => {
+  const bubbles = [...document.querySelectorAll(".msg.assistant .bubble")];
+  const text = bubbles.length ? bubbles[bubbles.length - 1].innerText : "";
+  if (text && navigator.clipboard) await navigator.clipboard.writeText(text);
+});
+
+document.getElementById("archive-chat").addEventListener("click", async () => {
+  if (!state.chatId) return;
+  await api(`/api/chats/${state.chatId}`, { method: "PATCH", body: JSON.stringify({ archived: true }) });
+  state.chatId = null;
+  showEmpty();
+  await refreshChats();
+});
+
+document.getElementById("keep-chat").addEventListener("click", async () => {
+  if (!state.chatId) return;
+  await api(`/api/chats/${state.chatId}/keep`, { method: "POST", body: "{}" });
+  document.getElementById("incognito-on").checked = false;
+  await refreshChats();
+});
+
+document.getElementById("project-file").addEventListener("change", async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file || !state.projectId) return;
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetch("/api/uploads", { method: "POST", body });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || "Bestand lukte niet.");
+  const projects = await api("/api/projects");
+  const current = (projects.projects || []).find((item) => item.id === state.projectId);
+  const files = [...((current && current.files) || []), { name: data.name, text: data.text }];
+  await api("/api/projects", {
+    method: "POST",
+    body: JSON.stringify({
+      id: state.projectId,
+      name: document.getElementById("project-name").value,
+      instructions: document.getElementById("project-instructions").value,
+      memory_mode: document.getElementById("project-memory").value,
+      files,
+    }),
+  });
+  await refreshProjects();
+});
+
+async function refreshTasks() {
+  const data = await api("/api/tasks");
+  const list = document.getElementById("task-list");
+  list.innerHTML = "";
+  for (const task of data.tasks || []) {
+    const item = document.createElement("li");
+    item.textContent = `${task.text} · ${task.done ? "gedaan" : "gepland"}`;
+    list.appendChild(item);
+  }
+}
+
+async function refreshLibrary() {
+  const data = await api("/api/library");
+  const list = document.getElementById("library-list");
+  list.innerHTML = "";
+  for (const item of data.items || []) {
+    const row = document.createElement("li");
+    row.textContent = `${item.kind}: ${item.name}`;
+    list.appendChild(row);
+  }
+}
+
+document.getElementById("task-save").addEventListener("click", async () => {
+  await api("/api/tasks", {
+    method: "POST",
+    body: JSON.stringify({
+      text: document.getElementById("task-text").value,
+      minutes: Number(document.getElementById("task-minutes").value || 30),
+      repeat: document.getElementById("task-repeat").checked,
+    }),
+  });
+  document.getElementById("task-text").value = "";
+  await refreshTasks();
+});
 
 boot();

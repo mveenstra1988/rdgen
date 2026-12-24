@@ -17,6 +17,8 @@ ALIASES = {
     "settings": "config",
     "review": "code-review",
     "quit": "exit",
+    "side": "btw",
+    "cwd": "pwd",
 }
 
 HELP = """Commando's in deze chat:
@@ -44,7 +46,19 @@ HELP = """Commando's in deze chat:
 /branch maakt een kopie van dit gesprek
 /rewind haalt de laatste beurt weg
 /btw vraag beantwoordt een zijvraag zonder die in het gesprek te zetten
-/agents wijst naar Bots, voor een bot of een team"""
+/agents wijst naar Bots, voor een bot of een team
+/fork maakt een kopie van dit gesprek
+/copy toont het laatste antwoord om te kopiëren
+/archive zet dit gesprek in het archief
+/delete wist dit gesprek
+/mention bestand neemt een bestand uit de werkmap mee
+/cd map zet de werkmap
+/pwd toont de werkmap
+/goal tekst zet een doel voor dit gesprek
+/recap vat dit gesprek samen zonder het in te korten
+/memories aan of uit zet het geheugen
+/approve staat de volgende vraag toe om te wijzigen
+/usage toont hoeveel gesprekken en berichten hier staan"""
 
 
 def parse(text: str) -> tuple[str, str] | None:
@@ -127,6 +141,38 @@ def run(chat: dict[str, Any], name: str, arg: str, *, customer: bool = False) ->
         return {"reply": "Modus staat op Plan. De volgende vraag wijzigt nog niets."}
     if name == "init":
         return {"reply": _init()}
+    if name == "fork":
+        return run(chat, "branch", arg, customer=customer)
+    if name == "copy":
+        return {"reply": _last_answer(chat)}
+    if name == "archive":
+        chat["archived"] = True
+        store.save_chat(chat)
+        fresh = store.create_chat(project_id=str(chat.get("project_id") or ""), style=str(chat.get("style") or "gewoon"))
+        return {"reply": "Dit gesprek staat in het archief.", "open_chat": fresh["id"]}
+    if name == "delete":
+        store.delete_chat(str(chat.get("id") or ""))
+        fresh = store.create_chat(project_id=str(chat.get("project_id") or ""))
+        return {"reply": "Dit gesprek is gewist.", "open_chat": fresh["id"]}
+    if name == "mention":
+        return _mention(arg)
+    if name == "cd":
+        return {"reply": _cd(arg)}
+    if name == "pwd":
+        root = _workspace()
+        return {"reply": str(root) if root else "Er is nog geen werkmap."}
+    if name == "goal":
+        return {"reply": _goal(chat, arg)}
+    if name == "recap":
+        return {"reply": _recap(chat)}
+    if name == "memories":
+        return {"reply": _memories(arg)}
+    if name == "approve":
+        chat["approve_once"] = True
+        store.save_chat(chat)
+        return {"reply": "De volgende vraag mag de werkmap wijzigen. Daarna geldt weer eerst vragen."}
+    if name == "usage":
+        return {"reply": _usage()}
     if name == "memory":
         return {"reply": _memory(arg, customer=customer, incognito=bool(chat.get("incognito")))}
     if name == "model":
@@ -240,8 +286,9 @@ def _init() -> str:
     if not root:
         return "Kies eerst een werkmap bij Instellingen."
     path = root / "CLAUDE.md"
-    if path.is_file():
-        return "CLAUDE.md bestaat al.\n\n" + path.read_text(encoding="utf-8", errors="replace")[:1500]
+    agents_path = root / "AGENTS.md"
+    if path.is_file() and agents_path.is_file():
+        return "CLAUDE.md en AGENTS.md bestaan al.\n\n" + path.read_text(encoding="utf-8", errors="replace")[:1500]
     names = sorted(p.name for p in root.iterdir() if not p.name.startswith("."))[:40]
     body = (
         f"# {root.name}\n\n"
@@ -256,8 +303,17 @@ def _init() -> str:
     agents = root / "AGENTS.md"
     if agents.is_file():
         body += "\n## Uit AGENTS.md\n\n" + agents.read_text(encoding="utf-8", errors="replace")[:2000] + "\n"
-    path.write_text(body, encoding="utf-8")
-    return "CLAUDE.md is aangemaakt in de werkmap."
+    made = []
+    if not path.is_file():
+        path.write_text(body, encoding="utf-8")
+        made.append("CLAUDE.md")
+    agents_path = root / "AGENTS.md"
+    if not agents_path.is_file():
+        agents_path.write_text(body.replace("Lokaal Auto", "Lokaal Auto en Codex"), encoding="utf-8")
+        made.append("AGENTS.md")
+    if not made:
+        return "CLAUDE.md en AGENTS.md bestaan al."
+    return "Aangemaakt in de werkmap: " + ", ".join(made) + "."
 
 
 def _memory(arg: str, *, customer: bool, incognito: bool) -> str:
@@ -283,7 +339,12 @@ def _memory(arg: str, *, customer: bool, incognito: bool) -> str:
 
 
 def _permissions(chat: dict[str, Any], arg: str) -> str:
-    choice = arg.lower()
+    choice = {
+        "alleen-lezen": "plan",
+        "read-only": "plan",
+        "readonly": "plan",
+        "auto": "vragen",
+    }.get(arg.lower(), arg.lower())
     if choice in {"plan", "vragen", "wijzigingen"}:
         chat["permission"] = choice
         if choice == "plan":
@@ -412,6 +473,89 @@ def _skills() -> str:
     if not names:
         return "Er staan geen skills aan."
     return "Skills aan:\n" + "\n".join(names[:40])
+
+
+def _last_answer(chat: dict[str, Any]) -> str:
+    for msg in reversed(chat.get("messages") or []):
+        if msg.get("role") == "assistant" and msg.get("content"):
+            return str(msg.get("content"))
+    return "Er is nog geen antwoord."
+
+
+def _mention(arg: str) -> dict[str, Any]:
+    root = _workspace()
+    if not root:
+        return {"reply": "Kies eerst een werkmap."}
+    if not arg:
+        return {"reply": "Zet de bestandsnaam achter /mention."}
+    try:
+        path = tools._inside(root, arg)
+    except RuntimeError as exc:
+        return {"reply": str(exc)}
+    if not path.is_file():
+        return {"reply": "Bestand niet gevonden."}
+    text = path.read_text(encoding="utf-8", errors="replace")[:8000]
+    return {"continue": f"Bestand {path.name}:\n{text}"}
+
+
+def _cd(arg: str) -> str:
+    if not arg:
+        return "Zet de map achter /cd."
+    path = Path(arg).expanduser()
+    if not path.is_dir():
+        return "Die map bestaat niet."
+    settings_mod.update_settings({"workspace": str(path.resolve())})
+    return "Werkmap is nu " + str(path.resolve()) + "."
+
+
+def _goal(chat: dict[str, Any], arg: str) -> str:
+    if not arg:
+        return "Doel: " + (str(chat.get("goal") or "") or "nog geen doel.")
+    if arg.lower() in {"weg", "uit", "clear"}:
+        chat["goal"] = ""
+        store.save_chat(chat)
+        return "Het doel is weg."
+    chat["goal"] = arg[:500]
+    store.save_chat(chat)
+    return "Doel gezet: " + chat["goal"]
+
+
+def _recap(chat: dict[str, Any]) -> str:
+    lines = []
+    for msg in chat.get("messages") or []:
+        if msg.get("role") not in {"user", "assistant"}:
+            continue
+        role = "Jij" if msg.get("role") == "user" else "Antwoord"
+        snippet = " ".join(str(msg.get("content") or "").split())[:140]
+        lines.append(f"{role}: {snippet}")
+    return "Samenvatting:\n" + ("\n".join(lines[-12:]) or "Dit gesprek is nog leeg.")
+
+
+def _memories(arg: str) -> str:
+    choice = arg.lower()
+    data = settings_mod.load()
+    if choice in {"uit", "off"}:
+        data["memory_on"] = False
+        settings_mod.save(data)
+        return "Geheugen staat uit."
+    if choice in {"aan", "on"}:
+        data["memory_on"] = True
+        settings_mod.save(data)
+        return "Geheugen staat aan."
+    state = "aan" if data.get("memory_on", True) else "uit"
+    return "Geheugen staat " + state + ". Zet het met /memories aan of /memories uit."
+
+
+def _usage() -> str:
+    chats = store.list_chats(include_incognito=True)
+    messages = 0
+    for item in chats:
+        chat = store.get_chat(str(item.get("id") or ""))
+        messages += len((chat or {}).get("messages") or [])
+    return (
+        f"{len(chats)} gesprekken, {messages} berichten.\n"
+        "Het verbruik van je ChatGPT-abonnement staat in het ChatGPT-programma zelf."
+    )
 
 
 def _style(chat: dict[str, Any], arg: str) -> str:

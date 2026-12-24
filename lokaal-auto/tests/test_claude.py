@@ -65,7 +65,8 @@ def test_init_writes_claude_md_and_compact_shortens(tmp_path, monkeypatch):
     assert "CLAUDE.md" in body
     assert (work / "CLAUDE.md").is_file()
     again = _reply(client, chat["id"], "/init")
-    assert "bestaat al" in again
+    assert "bestaan al" in again
+    assert (work / "AGENTS.md").is_file()
     saved = client.get(f"/api/chats/{chat['id']}").json()
     saved["messages"] = [
         {"id": str(i), "role": "user" if i % 2 == 0 else "assistant", "content": f"bericht {i}"}

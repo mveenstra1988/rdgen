@@ -35,6 +35,8 @@ De chat neemt tekst, pdf, Word, Excel, PowerPoint en afbeeldingen mee, kan zoeke
 
 De chat heeft ook de werkfuncties van Claude en Claude Code: projecten met eigen instructies, stijlen, onderzoek met bronnen, nadenken, gesprekken zoeken, een gesprek zonder geschiedenis, geheugen bekijken en aanpassen, en een resultaat kopiëren of bewaren. Typ `/` voor de commando's, zoals `/plan`, `/compact`, `/init`, `/memory`, `/resume` en `/permissions`. `CLAUDE.md` in de werkmap gaat mee in het gesprek. Dit zijn functies in Lokaal Auto. De Claude-app en Claude Code zelf blijven hun eigen programma. Login blijft via het officiële `claude`-programma. Er worden geen sleutels gebruikt. Chrome waarin je al bent ingelogd, wordt niet bediend.
 
+De chat heeft ook de werkfuncties van ChatGPT en Codex: studiemodus, een antwoord opnieuw maken, een vraag bewerken, goed of niet goed, gesprek archiveren, een tijdelijk gesprek bewaren, geplande taken, een bibliotheek van bijlagen en beelden, en projectgeheugen dat alleen in dat project blijft. `/init` maakt ook `AGENTS.md`. Codex-commando's zoals `/fork`, `/mention`, `/cd`, `/goal`, `/approve` en `/permissions alleen-lezen` werken in dezelfde chat. De ChatGPT-app, de eigen ChatGPT-stem, en Codex zelf blijven hun eigen programma. Het verbruik van het ChatGPT-abonnement staat in dat programma.
+
 **Beeld maken** gebruikt eerst het Gemini-abonnement via `agy`, daarna het ChatGPT-abonnement via `codex`. Staat geen van die twee klaar, dan maakt de app een lokaal schetsbeeld en zegt dat erbij.
 
 **Gesprek** luistert, stuurt de vraag, en leest het antwoord voor met de stem van deze computer. De eigen stem van ChatGPT of Gemini zit in die producten zelf en komt niet uit hun abonnementsprogramma.

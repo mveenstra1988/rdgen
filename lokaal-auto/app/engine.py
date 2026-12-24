@@ -32,18 +32,40 @@ def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[
         system += "\n\nEigen stijl:\n" + custom
     if chat.get("thinking"):
         system += "\n\nDenk de vraag eerst goed door. Zet alleen het eindantwoord in je bericht."
+    if chat.get("study"):
+        system += (
+            "\n\nStudiemodus: geef niet meteen het volledige antwoord op een opdracht. "
+            "Stel een korte vraag of geef een hint, en leg de stap uit."
+        )
+    goal = str(chat.get("goal") or "").strip()
+    if goal:
+        system += "\n\nDoel van dit gesprek:\n" + goal
     from app.commands import workspace_notes
-    from app.projects import prompt_block as project_prompt
+    from app.projects import get_project, prompt_block as project_prompt
 
-    project_text = project_prompt(str(chat.get("project_id") or ""))
+    project_id = str(chat.get("project_id") or "")
+    project = get_project(project_id)
+    project_text = project_prompt(project_id)
     if project_text:
         system += "\n\n" + project_text
     notes = workspace_notes()
     if notes:
         system += "\n\n" + notes
-    memory = "" if chat.get("incognito") or chat.get("customer") else tools.memory_text()
+    cfg = settings_mod.load()
+    project_only = bool(project and project.get("memory_mode") == "project")
+    hide_memory = bool(chat.get("customer") or project_only or cfg.get("memory_on") is False)
+    if chat.get("incognito") and not chat.get("personalized", True):
+        hide_memory = True
+    memory = "" if hide_memory else tools.memory_text()
     if memory:
         system += "\n\nOnthouden:\n" + memory
+    if project_id:
+        others = []
+        for item in store.list_chats(project_id=project_id):
+            if item.get("id") != chat.get("id"):
+                others.append(str(item.get("title") or ""))
+        if others:
+            system += "\n\nAndere gesprekken in dit project:\n" + "\n".join(others[:8])
     system += "\n\n" + tools.TOOL_HELP
     if workspace:
         system += "\n\nWerkmap: " + workspace
@@ -89,6 +111,8 @@ async def answer_turn(
     research: bool = False,
     thinking: bool = False,
     style: str | None = None,
+    study: bool = False,
+    replay: bool = False,
 ) -> AsyncIterator[dict[str, Any]]:
     chat = store.get_chat(chat_id)
     if not chat:
@@ -107,6 +131,11 @@ async def answer_turn(
         chat["style"] = style
     if thinking:
         chat["thinking"] = True
+    if study:
+        chat["study"] = True
+    if chat.get("approve_once"):
+        allow_changes = True
+        chat["approve_once"] = False
     store.save_chat(chat)
     if chat.get("model") and chat.get("model") != "auto" and (not pinned or pinned == "auto"):
         pinned = str(chat.get("model"))
@@ -186,8 +215,11 @@ async def answer_turn(
         sources = gather_research(text)
         text = text + "\n\nMaak een verslag met bronnen. Gebruik deze zoekresultaten:\n" + sources
         yield step("Bronnen zijn binnen.")
-    if side:
-        yield step("Zijvraag. Die komt niet in het gesprek.")
+    if side or replay:
+        if replay:
+            yield step("Antwoord wordt opnieuw gemaakt.")
+        else:
+            yield step("Zijvraag. Die komt niet in het gesprek.")
     else:
         chat.setdefault("messages", []).append({"id": uuid.uuid4().hex[:10], "role": "user", "content": text})
     if not side and chat.get("title") in {None, "", "Nieuwe chat"}:
@@ -280,7 +312,7 @@ async def answer_turn(
                 break
             results = []
             for name, payload in calls[:4]:
-                if name == "remember" and (customer or chat.get("incognito")):
+                if name == "remember" and (customer or chat.get("incognito") or chat.get("customer")):
                     results.append("remember: Klantwerk en een gesprek zonder geschiedenis gaan niet naar het algemene geheugen.")
                     continue
                 if not workspace and name not in {"web_search", "remember"}:

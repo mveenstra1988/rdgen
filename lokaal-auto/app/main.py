@@ -23,8 +23,26 @@ async def lifespan(_app: FastAPI):
     import asyncio
 
     asyncio.create_task(runtime.warm())
+    asyncio.create_task(_run_due_tasks())
     yield
     await runtime.stop_server()
+
+
+async def _run_due_tasks():
+    import asyncio
+
+    from app import tasks
+
+    while True:
+        await asyncio.sleep(20)
+        for task in tasks.due_tasks():
+            chat = store.create_chat(title=str(task.get("text") or "Taak")[:48])
+            try:
+                async for _event in engine.answer_turn(chat["id"], str(task.get("text") or ""), work_mode="plan"):
+                    pass
+            except Exception:
+                pass
+            tasks.mark_ran(str(task.get("id") or ""), chat["id"])
 
 
 app = FastAPI(title="Lokaal Auto", version="0.6.0", lifespan=lifespan)
@@ -57,6 +75,8 @@ class ChatIn(BaseModel):
     research: bool = False
     thinking: bool = False
     style: str | None = None
+    study: bool = False
+    replay: bool = False
 
 
 class ChatCreateIn(BaseModel):
@@ -73,6 +93,10 @@ class ChatPatchIn(BaseModel):
     work_mode: str | None = None
     permission: str | None = None
     thinking: bool | None = None
+    study: bool | None = None
+    personalized: bool | None = None
+    archived: bool | None = None
+    goal: str | None = None
 
 
 class ProjectIn(BaseModel):
@@ -80,6 +104,7 @@ class ProjectIn(BaseModel):
     name: str = "Project"
     instructions: str = ""
     files: list[AttachmentIn] = []
+    memory_mode: str = "default"
 
 
 class MemoryIn(BaseModel):
@@ -330,6 +355,8 @@ async def send_message(chat_id: str, body: ChatIn):
                 body.research,
                 body.thinking,
                 body.style,
+                body.study,
+                body.replay,
             ):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception as exc:
@@ -676,3 +703,129 @@ async def command_help():
     from app.commands import help_text
 
     return {"help": help_text()}
+
+
+class EditIn(BaseModel):
+    message_id: str
+    text: str = Field(min_length=1)
+
+
+class FeedbackIn(BaseModel):
+    message_id: str
+    vote: str
+
+
+class TaskIn(BaseModel):
+    text: str = Field(min_length=1)
+    minutes: int = 30
+    repeat: bool = False
+
+
+@app.post("/api/chats/{chat_id}/edit")
+async def edit_message(chat_id: str, body: EditIn):
+    chat = store.get_chat(chat_id)
+    if not chat:
+        raise HTTPException(404, "Chat niet gevonden.")
+    messages = list(chat.get("messages") or [])
+    kept = []
+    found = False
+    for msg in messages:
+        if msg.get("id") == body.message_id and msg.get("role") == "user":
+            msg = {**msg, "content": body.text.strip()}
+            kept.append(msg)
+            found = True
+            break
+        kept.append(msg)
+    if not found:
+        raise HTTPException(404, "Bericht niet gevonden.")
+    chat["messages"] = kept
+    store.save_chat(chat)
+    return {"chat": chat, "text": body.text.strip()}
+
+
+@app.post("/api/chats/{chat_id}/regenerate")
+async def regenerate(chat_id: str):
+    chat = store.get_chat(chat_id)
+    if not chat:
+        raise HTTPException(404, "Chat niet gevonden.")
+    messages = list(chat.get("messages") or [])
+    if messages and messages[-1].get("role") == "assistant":
+        messages.pop()
+    chat["messages"] = messages
+    store.save_chat(chat)
+    last_user = next((msg.get("content") or "" for msg in reversed(messages) if msg.get("role") == "user"), "")
+    if not last_user:
+        raise HTTPException(400, "Er is nog geen vraag om opnieuw te beantwoorden.")
+
+    async def events():
+        try:
+            async for event in engine.answer_turn(chat_id, last_user, replay=True):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'text': str(exc)}, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@app.post("/api/chats/{chat_id}/feedback")
+async def feedback(chat_id: str, body: FeedbackIn):
+    chat = store.get_chat(chat_id)
+    if not chat:
+        raise HTTPException(404, "Chat niet gevonden.")
+    if body.vote not in {"up", "down"}:
+        raise HTTPException(400, "Kies goed of niet goed.")
+    for msg in chat.get("messages") or []:
+        if msg.get("id") == body.message_id:
+            msg["vote"] = body.vote
+    store.save_chat(chat)
+    return {"ok": True}
+
+
+@app.post("/api/chats/{chat_id}/keep")
+async def keep_chat(chat_id: str):
+    chat = store.get_chat(chat_id)
+    if not chat:
+        raise HTTPException(404, "Chat niet gevonden.")
+    chat["incognito"] = False
+    chat["archived"] = False
+    return store.save_chat(chat)
+
+
+@app.get("/api/library")
+async def library():
+    from app.paths import home
+
+    items = []
+    for folder, kind in (("uploads", "bijlage"), ("images", "beeld")):
+        path = home() / folder
+        if not path.is_dir():
+            continue
+        for file in sorted(path.iterdir(), key=lambda item: item.stat().st_mtime, reverse=True)[:40]:
+            if file.is_file():
+                items.append({"name": file.name, "kind": kind})
+    return {"items": items}
+
+
+@app.get("/api/tasks")
+async def get_tasks():
+    from app import tasks
+
+    return {"tasks": tasks.list_tasks()}
+
+
+@app.post("/api/tasks")
+async def post_task(body: TaskIn):
+    from app import tasks
+
+    try:
+        return tasks.save_task(body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.delete("/api/tasks/{task_id}")
+async def drop_task(task_id: str):
+    from app import tasks
+
+    tasks.delete_task(task_id)
+    return {"ok": True}

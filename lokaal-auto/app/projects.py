@@ -64,6 +64,7 @@ def save_project(data: dict[str, Any]) -> dict[str, Any]:
         "name": str(data.get("name") or (current or {}).get("name") or "Project").strip()[:80] or "Project",
         "instructions": str(data.get("instructions") if data.get("instructions") is not None else (current or {}).get("instructions") or "")[:8000],
         "files": data.get("files") if isinstance(data.get("files"), list) else (current or {}).get("files") or [],
+        "memory_mode": str(data.get("memory_mode") or (current or {}).get("memory_mode") or "default"),
         "created": (current or {}).get("created") or now,
         "updated": now,
     }
@@ -78,6 +79,8 @@ def save_project(data: dict[str, Any]) -> dict[str, Any]:
             }
         )
     project["files"] = clean_files
+    if project["memory_mode"] not in {"default", "project"}:
+        project["memory_mode"] = "default"
     replaced = False
     for index, item in enumerate(items):
         if isinstance(item, dict) and item.get("id") == project["id"]:

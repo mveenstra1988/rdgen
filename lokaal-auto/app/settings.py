@@ -25,6 +25,7 @@ def _default() -> dict[str, Any]:
         "workspace": "",
         "instructions": "",
         "custom_style": "",
+        "memory_on": True,
     }
 
 
