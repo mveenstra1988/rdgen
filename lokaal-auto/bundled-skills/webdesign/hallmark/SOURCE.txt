@@ -1,0 +1,4 @@
+Bron: https://github.com/Nutlope/hallmark
+Pad: skills/hallmark/SKILL.md
+Sterren bij opname: 72550
+Licentie: MIT

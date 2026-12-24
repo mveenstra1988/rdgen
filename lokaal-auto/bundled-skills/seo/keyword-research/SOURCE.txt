@@ -1,0 +1,4 @@
+Bron: https://github.com/Ryze-AI-Adgent/open-seo-mcp-claude-skills
+Pad: skills/keyword-research/SKILL.md
+Sterren bij opname: 13141
+Licentie: MIT

@@ -1,0 +1,4 @@
+Bron: https://github.com/UnitOneAI/SecuritySkills
+Pad: roles/appsec-engineer/SKILL.md
+Sterren bij opname: 137
+Licentie: MIT

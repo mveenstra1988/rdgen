@@ -1,0 +1,4 @@
+Bron: https://github.com/Illyism/seo-skills
+Pad: seo/blitz-seo/SKILL.md
+Sterren bij opname: 2688
+Licentie: MIT

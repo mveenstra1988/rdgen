@@ -67,7 +67,7 @@ def _parse_doc(path: Path, source: str, kind: str) -> dict[str, Any] | None:
         "source": source,
         "kind": kind,
         "path": str(path),
-        "body": body[:12000],
+        "body": body[:48000],
         "enabled": True,
         "always": always,
         "mtime": path.stat().st_mtime if path.exists() else 0,
@@ -128,15 +128,42 @@ def _iter_files(root: Path, pattern: str) -> list[Path]:
 def _keep_newest(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     best: dict[tuple[str, str, str], dict[str, Any]] = {}
     for item in items:
-        key = (str(item.get("source")), str(item.get("kind")), str(item.get("name")).lower())
+        key = (str(item.get("source")), str(item.get("kind")), str(item.get("name")).lower(), str(item.get("path")))
         old = best.get(key)
         if not old or float(item.get("mtime") or 0) > float(old.get("mtime") or 0):
             best[key] = item
     return list(best.values())
 
 
+def _bundled_root() -> Path:
+    return Path(__file__).resolve().parent.parent / "bundled-skills"
+
+
+def discover_bundled() -> list[dict[str, Any]]:
+    root = _bundled_root()
+    catalog_path = root / "catalog.json"
+    if not catalog_path.is_file():
+        return []
+    try:
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return []
+    found = []
+    for row in catalog:
+        path = root / str(row.get("category") or "") / str(row.get("slug") or "") / "SKILL.md"
+        item = _parse_doc(path, "github", "skill")
+        if not item:
+            continue
+        item["category"] = row.get("category") or ""
+        item["stars"] = int(row.get("stars") or 0)
+        item["repo"] = row.get("repo") or ""
+        item["license"] = row.get("license") or ""
+        found.append(item)
+    return found
+
+
 def discover() -> list[dict[str, Any]]:
-    found: list[dict[str, Any]] = []
+    found: list[dict[str, Any]] = discover_bundled()
     for root, source in _skill_roots():
         if root.name in {"commands", "rules"}:
             patterns = ("*.md", "*.mdc")
@@ -243,11 +270,24 @@ def _public_item(item: dict[str, Any]) -> dict[str, Any]:
         "source": item.get("source"),
         "kind": item.get("kind") or "skill",
         "enabled": bool(item.get("enabled", True)),
+        "category": item.get("category") or "",
+        "stars": int(item.get("stars") or 0),
+        "repo": item.get("repo") or "",
     }
 
 
+def ensure_bundled() -> dict[str, Any]:
+    data = load_saved()
+    known = {item.get("id") for item in data.get("skills") or []}
+    missing = [item for item in discover_bundled() if item.get("id") not in known]
+    if missing:
+        adopt()
+        return load_saved()
+    return data
+
+
 def public(data: dict[str, Any] | None = None) -> dict[str, Any]:
-    data = data or load_saved()
+    data = data or ensure_bundled()
     return {
         "skills": [_public_item(item) for item in data.get("skills") or []],
         "routers": [_public_item(item) for item in data.get("routers") or []],
@@ -255,7 +295,7 @@ def public(data: dict[str, Any] | None = None) -> dict[str, Any]:
 
 
 def set_enabled(skill_id: str, enabled: bool) -> dict[str, Any]:
-    data = load_saved()
+    data = ensure_bundled()
     for group in ("skills", "routers"):
         for item in data[group]:
             if item.get("id") == skill_id:
@@ -266,18 +306,30 @@ def set_enabled(skill_id: str, enabled: bool) -> dict[str, Any]:
 
 def _score(text: str, item: dict[str, Any]) -> int:
     words = set(re.findall(r"[a-zA-ZÀ-ÿ0-9]{4,}", (text or "").lower()))
-    hay = f"{item.get('name')} {item.get('description')}".lower()
+    hay = f"{item.get('name')} {item.get('description')} {item.get('category')}".lower()
     score = sum(1 for word in words if word in hay)
     if item.get("name", "").lower() in (text or "").lower():
         score += 3
     if item.get("always"):
         score += 1
+    category = str(item.get("category") or "").lower()
+    aliases = {
+        "coding": ("coding", "codering", "code"),
+        "webdesign": ("webdesign", "design", "ontwerp"),
+        "security": ("security", "beveiliging"),
+        "seo": ("seo",),
+        "geo": ("geo",),
+        "marketing": ("marketing",),
+    }
+    low = (text or "").lower()
+    if category and any(alias in low for alias in aliases.get(category, (category,))):
+        score += 4
     return score
 
 
 def route_for(text: str, limit: int = 2) -> list[dict[str, Any]]:
     ranked = []
-    saved = load_saved()
+    saved = ensure_bundled()
     for item in [*(saved.get("skills") or []), *(saved.get("routers") or [])]:
         if not item.get("enabled", True):
             continue

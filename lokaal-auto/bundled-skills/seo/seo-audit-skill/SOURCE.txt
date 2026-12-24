@@ -1,0 +1,4 @@
+Bron: https://github.com/seo-skills/seo-audit-skill
+Pad: SKILL.md
+Sterren bij opname: 1293
+Licentie: MIT

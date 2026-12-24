@@ -1,0 +1,4 @@
+Bron: https://github.com/Leonxlnx/taste-skill
+Pad: skills/taste-skill/SKILL.md
+Sterren bij opname: 133257
+Licentie: MIT

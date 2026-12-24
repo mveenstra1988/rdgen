@@ -819,7 +819,9 @@ function skillCard(skill) {
   const detail = document.createElement("p");
   detail.className = "hint";
   const kind = skill.kind === "router" ? "router" : "skill";
-  detail.textContent = `${skill.source} · ${kind} · ${skill.description || ""}`;
+  const bits = [skill.category || "", skill.repo || skill.source || "", kind, skill.description || ""];
+  if (skill.stars) bits.push(`${skill.stars} sterren`);
+  detail.textContent = bits.filter(Boolean).join(" · ");
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "ghost";
@@ -835,14 +837,24 @@ function skillCard(skill) {
   return card;
 }
 
+let skillFilter = "";
+
 async function loadSkills() {
   const data = await api("/api/skills");
   const box = document.getElementById("skill-cards");
   box.innerHTML = "";
-  const items = [...(data.routers || []), ...(data.skills || [])];
+  const items = [...(data.routers || []), ...(data.skills || [])].filter((skill) => !skillFilter || skill.category === skillFilter);
+  items.sort((a, b) => (b.stars || 0) - (a.stars || 0));
   for (const skill of items) box.appendChild(skillCard(skill));
-  document.getElementById("skills-msg").textContent = `${(data.skills || []).length} skills en ${(data.routers || []).length} routers.`;
+  document.getElementById("skills-msg").textContent = `${items.length} skills en routers in deze lijst.`;
 }
+
+document.querySelectorAll("#skill-filters button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    skillFilter = btn.dataset.skillFilter || "";
+    loadSkills();
+  });
+});
 
 document.getElementById("skills-adopt").addEventListener("click", async () => {
   await api("/api/skills/adopt", { method: "POST", body: "{}" });

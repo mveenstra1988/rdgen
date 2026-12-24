@@ -186,7 +186,16 @@
       <section id="view-skills" class="view panel" hidden>
         <div class="hero">
           <h2>Skills en routers</h2>
-          <p>Neemt skills, regels en routers over uit Claude, Cursor en de werkmap. Per vraag gaan alleen de passende instructies mee.</p>
+          <p>De hoogste skills van GitHub voor codering, webdesign, security, SEO, GEO en marketing staan er al in. Overnemen haalt ook skills uit Claude, Cursor en de werkmap. Per vraag gaan alleen de passende instructies mee.</p>
+        </div>
+        <div class="row" id="skill-filters">
+          <button class="ghost" type="button" data-skill-filter="">Alles</button>
+          <button class="ghost" type="button" data-skill-filter="coding">Codering</button>
+          <button class="ghost" type="button" data-skill-filter="webdesign">Webdesign</button>
+          <button class="ghost" type="button" data-skill-filter="security">Security</button>
+          <button class="ghost" type="button" data-skill-filter="seo">SEO</button>
+          <button class="ghost" type="button" data-skill-filter="geo">GEO</button>
+          <button class="ghost" type="button" data-skill-filter="marketing">Marketing</button>
         </div>
         <button id="skills-adopt" class="primary" type="button">Overnemen</button>
         <p id="skills-msg" class="hint"></p>

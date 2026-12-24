@@ -1,0 +1,4 @@
+Bron: https://github.com/elayadesign/ai-design-skills
+Pad: skills/landing-page-design/SKILL.md
+Sterren bij opname: 17923
+Licentie: MIT

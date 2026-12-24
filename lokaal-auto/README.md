@@ -29,7 +29,7 @@ De eerste keer heeft de app de lokale modelruntime van LM Studio nodig. Daarna d
 
 Een login in de browser is niet genoeg. Voor een abonnement gebruikt deze tool het officiële programma op je computer: `claude`, `codex`, `agent` of `agy`. Er worden geen sleutels gevraagd en geen cookies of verborgen tokens uitgelezen.
 
-Skills overnemen doe je op het tabblad Skills. De chat gebruikt daarna per vraag alleen de skills en routers die bij die vraag passen.
+Op Skills staan de hoogste GitHub-skills voor codering, webdesign, security, SEO, GEO en marketing. Per vak zijn dat de tien skillbestanden uit de repositories met de meeste sterren, voor zover de licentie overnemen toestaat. Overnemen haalt daarnaast skills uit Claude, Cursor en de werkmap. De chat gebruikt per vraag alleen de skills en routers die bij die vraag passen.
 
 De chat neemt tekst, pdf en afbeeldingen mee, kan zoeken, spreken en iets onthouden. Modus Chat, Plan of Agent bepaalt of Claude, ChatGPT, Cursor en Gemini alleen antwoorden of ook in de werkmap werken. Vaste instructies staan bij Instellingen.
 

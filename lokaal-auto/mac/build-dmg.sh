@@ -14,7 +14,7 @@ cp "$APP_SRC/Contents/MacOS/LokaalAuto" "$APP/Contents/MacOS/LokaalAuto"
 chmod +x "$APP/Contents/MacOS/LokaalAuto"
 
 mkdir -p "$APP/Contents/Resources/lokaal-auto"
-cp -R "$PROJECT/app" "$PROJECT/web" "$PROJECT/requirements.txt" "$PROJECT/start.sh" "$PROJECT/README.md" \
+cp -R "$PROJECT/app" "$PROJECT/web" "$PROJECT/bundled-skills" "$PROJECT/requirements.txt" "$PROJECT/start.sh" "$PROJECT/README.md" \
   "$APP/Contents/Resources/lokaal-auto/"
 
 ln -s /Applications "$STAGE/Applications"
