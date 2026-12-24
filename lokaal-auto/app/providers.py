@@ -297,6 +297,31 @@ async def catalog(force: bool = False) -> list[dict[str, Any]]:
                 "account_id": "gemini_cli",
             }
         )
+    cfg_subs = cfg.get("subscriptions") or []
+    cli_for_sub = {
+        "claude": ("claude_cli", "sonnet", "claude"),
+        "codex": ("codex_cli", "codex", "codex"),
+        "gemini": ("gemini_cli", "auto", "gemini"),
+    }
+    for sub in cfg_subs:
+        spec = cli_for_sub.get(str(sub.get("provider") or ""))
+        if not spec or not sub.get("config_dir"):
+            continue
+        provider, model, cli_name = spec
+        binary = {"claude": ["claude"], "codex": ["codex"], "gemini": ["gemini"]}[cli_name]
+        if not _cli_bin(binary):
+            continue
+        items.append(
+            {
+                "id": f"{provider}:{sub.get('id')}:{model}",
+                "provider": provider,
+                "model": model,
+                "label": f"{sub.get('label')}: abonnement",
+                "local": False,
+                "account_id": sub.get("id"),
+                "config_dir": sub.get("config_dir"),
+            }
+        )
     if cli["cursor"]["available"]:
         items.append(
             {
@@ -361,6 +386,11 @@ def _messages_for_api(messages: list[dict[str, str]]) -> list[dict[str, str]]:
 
 
 async def stream_model(choice: dict[str, Any], messages: list[dict[str, str]]) -> AsyncIterator[str]:
+    from app.privacy import prepare
+
+    messages, report = prepare(messages)
+    if report["blocked"]:
+        raise RuntimeError(report["reason"])
     provider = choice["provider"]
     if provider == "lmstudio":
         cfg = settings_mod.load()
@@ -372,7 +402,7 @@ async def stream_model(choice: dict[str, Any], messages: list[dict[str, str]]) -
             yield piece
         return
     if provider in {"claude_cli", "codex_cli", "cursor_cli", "gemini_cli", "antigravity_cli"}:
-        text = await _run_cli(provider, choice.get("model") or "", messages)
+        text = await _run_cli_chain(provider, choice, messages)
         yield text
         return
     raise RuntimeError(f"Onbekende aanbieder: {provider}")
@@ -550,9 +580,48 @@ def _transcript(messages: list[dict[str, str]]) -> str:
     return "\n".join(lines)
 
 
-async def _run_cli(provider: str, model: str, messages: list[dict[str, str]], api_key: str | None = None) -> str:
+async def _run_cli_chain(provider: str, choice: dict[str, Any], messages: list[dict[str, str]]) -> str:
+    cfg = settings_mod.load()
+    wanted = {
+        "claude_cli": "claude",
+        "codex_cli": "codex",
+        "gemini_cli": "gemini",
+    }.get(provider)
+    dirs: list[str | None] = []
+    if choice.get("config_dir"):
+        dirs.append(str(choice.get("config_dir")))
+    if wanted:
+        for sub in cfg.get("subscriptions") or []:
+            folder = str(sub.get("config_dir") or "")
+            if sub.get("provider") == wanted and folder and folder not in dirs:
+                dirs.append(folder)
+    if not choice.get("config_dir"):
+        dirs.append(None)
+    last_error = "geen abonnement"
+    for folder in dirs:
+        try:
+            return await _run_cli(provider, choice.get("model") or "", messages, config_dir=folder)
+        except Exception as exc:
+            last_error = str(exc)
+            continue
+    raise RuntimeError(last_error)
+
+
+async def _run_cli(
+    provider: str,
+    model: str,
+    messages: list[dict[str, str]],
+    api_key: str | None = None,
+    config_dir: str | None = None,
+) -> str:
     prompt = _transcript(messages)
     env = os.environ.copy()
+    if config_dir and provider == "claude_cli":
+        env["CLAUDE_CONFIG_DIR"] = config_dir
+    if config_dir and provider == "codex_cli":
+        env["CODEX_HOME"] = config_dir
+    if config_dir and provider == "gemini_cli":
+        env["GEMINI_CLI_HOME"] = config_dir
     if provider == "claude_cli":
         binary = _cli_bin(["claude"])
         if not binary:

@@ -140,6 +140,22 @@ function fillSettings(status) {
     li.appendChild(del);
     list.appendChild(li);
   }
+  const subs = document.getElementById("sub-list");
+  subs.innerHTML = "";
+  for (const sub of status.subscriptions || []) {
+    const li = document.createElement("li");
+    const text = document.createElement("span");
+    text.textContent = `${sub.label} · ${sub.provider} · ${sub.login}`;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.textContent = "Weg";
+    del.addEventListener("click", async () => {
+      await api(`/api/subscriptions/${sub.id}`, { method: "DELETE" });
+      await refreshStatus();
+    });
+    li.append(text, del);
+    subs.appendChild(li);
+  }
 }
 
 async function loadSettingsForm() {
@@ -184,6 +200,18 @@ document.getElementById("open-settings").addEventListener("click", async () => {
   await loadSettingsForm();
   await refreshStatus();
   els.settings.showModal();
+});
+
+document.getElementById("sub-add").addEventListener("click", async () => {
+  await api("/api/subscriptions", {
+    method: "POST",
+    body: JSON.stringify({
+      provider: document.getElementById("sub-provider").value,
+      label: document.getElementById("sub-label").value,
+    }),
+  });
+  document.getElementById("sub-label").value = "";
+  await refreshStatus();
 });
 
 document.getElementById("acc-add").addEventListener("click", async () => {
@@ -264,13 +292,16 @@ document.getElementById("composer").addEventListener("submit", async (event) => 
         const event = JSON.parse(line.slice(5).trim());
         if (event.type === "route") {
           routeEl.textContent = `${event.route.reason} · ${event.route.model_label}`;
+        } else if (event.type === "privacy") {
+          routeEl.dataset.privacy = event.text;
+          routeEl.textContent = event.text;
         } else if (event.type === "token") {
           answer += event.text;
           bubble.innerHTML = renderMarkdown(answer);
         } else if (event.type === "replace") {
           answer = event.text;
           bubble.innerHTML = renderMarkdown(answer);
-        } else if (event.type === "retry" || event.type === "review" || event.type === "status" || event.type === "tool") {
+        } else if (event.type === "retry" || event.type === "review" || event.type === "status" || event.type === "tool" || event.type === "privacy") {
           routeEl.textContent = event.text;
         } else if (event.type === "error") {
           bubble.textContent = event.text;
@@ -278,7 +309,7 @@ document.getElementById("composer").addEventListener("submit", async (event) => 
           els.title.textContent = event.chat.title;
           if (event.message.route) {
             const r = event.message.route;
-            routeEl.textContent = `${r.reason} · ${r.model_label}${r.review ? " · " + r.review : ""}`;
+            routeEl.textContent = `${r.reason} · ${r.model_label}${r.review ? " · " + r.review : ""}${routeEl.dataset.privacy ? " · " + routeEl.dataset.privacy : ""}`;
           }
         }
       }

@@ -26,6 +26,8 @@ De eerste keer heeft de app de lokale modelruntime van LM Studio nodig. Daarna d
 - Een Gemini-abonnement, via de officiële Antigravity CLI (`agy`) als die al is ingelogd. De oudere Gemini CLI blijft bruikbaar voor een enterprise- of API-login
 - Skills, regels en routers uit Claude, Cursor en de gekozen werkmap
 - Meerdere sleutels van dezelfde aanbieder. Bij een limiet neemt de volgende het over.
+- Meerdere abonnementen van Claude, ChatGPT of de Gemini CLI. Elk extra abonnement krijgt een eigen map. Jij logt zelf in met het getoonde commando. Antigravity houdt één login per computer. Een extra Cursor-abonnement gaat via een extra API-sleutel.
+- Een privacyfilter dat altijd aan staat. Klantdata zoals e-mail, telefoon, BSN, IBAN en adres gaat niet naar een AI. Als de data niet veilig te scheiden is, stopt de vraag.
 
 Een ChatGPT Plus-, Claude Pro- of Gemini-login in de browser is niet hetzelfde als een API-sleutel. Voor een abonnement gebruikt deze tool het officiële programma op je computer: `claude`, `codex`, `agent` of `agy`. Er worden geen cookies of verborgen tokens uitgelezen.
 

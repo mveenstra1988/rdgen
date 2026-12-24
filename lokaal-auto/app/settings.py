@@ -20,6 +20,7 @@ def _default() -> dict[str, Any]:
         "pin_salt": "",
         "pin_hash": "",
         "accounts": [],
+        "subscriptions": [],
         "use_cli": {"claude": True, "codex": True, "cursor": True, "gemini": True},
         "workspace": "",
     }
@@ -37,6 +38,8 @@ def load() -> dict[str, Any]:
             data.update({k: raw[k] for k in data if k in raw})
             if not isinstance(data.get("accounts"), list):
                 data["accounts"] = []
+            if not isinstance(data.get("subscriptions"), list):
+                data["subscriptions"] = []
             if not isinstance(data.get("use_cli"), dict):
                 data["use_cli"] = _default()["use_cli"]
             for name in ("claude", "codex", "cursor", "gemini"):
@@ -64,7 +67,67 @@ def public_settings() -> dict[str, Any]:
         "use_cli": data["use_cli"],
         "workspace": data.get("workspace") or "",
         "accounts": [_public_account(a) for a in data["accounts"] if isinstance(a, dict)],
+        "subscriptions": [_public_subscription(item) for item in data.get("subscriptions") or [] if isinstance(item, dict)],
     }
+
+
+SUBSCRIPTION_ENV = {
+    "claude": "CLAUDE_CONFIG_DIR",
+    "codex": "CODEX_HOME",
+    "gemini": "GEMINI_CLI_HOME",
+}
+
+
+def _public_subscription(item: dict[str, Any]) -> dict[str, Any]:
+    provider = str(item.get("provider") or "")
+    folder = str(item.get("config_dir") or "")
+    env_name = SUBSCRIPTION_ENV.get(provider, "")
+    binary = {"claude": "claude", "codex": "codex", "gemini": "gemini"}.get(provider, "")
+    login = f"{env_name}={folder} {binary} login" if provider == "codex" else f"{env_name}={folder} {binary} auth login"
+    if provider == "gemini":
+        login = f"{env_name}={folder} gemini"
+    return {
+        "id": item.get("id"),
+        "provider": provider,
+        "label": item.get("label"),
+        "config_dir": folder,
+        "login": login,
+    }
+
+
+def add_subscription(payload: dict[str, Any]) -> dict[str, Any]:
+    from app.paths import home
+
+    provider = str(payload.get("provider") or "").strip()
+    if provider == "cursor":
+        raise ValueError("Een extra Cursor-abonnement koppel je met een extra Cursor API-sleutel.")
+    if provider == "antigravity":
+        raise ValueError("Antigravity houdt één login per computer. Gebruik een extra Gemini API-sleutel of de Gemini CLI.")
+    if provider not in SUBSCRIPTION_ENV:
+        raise ValueError("Dit abonnement kan niet apart worden gekoppeld.")
+    data = load()
+    sub_id = uuid.uuid4().hex[:10]
+    folder = home() / "subscriptions" / sub_id
+    folder.mkdir(parents=True, exist_ok=True)
+    if provider == "codex":
+        config = folder / "config.toml"
+        if not config.exists():
+            config.write_text('cli_auth_credentials_store = "file"\n', encoding="utf-8")
+    item = {
+        "id": sub_id,
+        "provider": provider,
+        "label": str(payload.get("label") or provider)[:80],
+        "config_dir": str(folder),
+    }
+    data.setdefault("subscriptions", []).append(item)
+    save(data)
+    return _public_subscription(item)
+
+
+def delete_subscription(sub_id: str) -> None:
+    data = load()
+    data["subscriptions"] = [item for item in data.get("subscriptions") or [] if item.get("id") != sub_id]
+    save(data)
 
 
 def _public_account(account: dict[str, Any]) -> dict[str, Any]:

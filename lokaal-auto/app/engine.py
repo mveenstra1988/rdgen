@@ -71,6 +71,13 @@ async def answer_turn(chat_id: str, text: str, pinned: str | None = None) -> Asy
 
     workspace = (settings_mod.load().get("workspace") or "").strip()
     history = _history(chat, workspace, text)
+    from app.privacy import prepare
+
+    history, privacy = prepare(history)
+    if privacy["blocked"]:
+        raise RuntimeError(privacy["reason"])
+    if privacy["redacted"]:
+        yield {"type": "privacy", "text": "Privacyfilter haalde klantdata weg: " + ", ".join(privacy["redacted"]) + "."}
     errors: list[str] = []
     draft = ""
     used = decision["model"]

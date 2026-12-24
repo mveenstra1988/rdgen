@@ -141,7 +141,9 @@ button { cursor: pointer; }
 .row { display: flex; gap: 8px; }
 .row > * { flex: 1; }
 .plain { list-style: none; padding: 0; }
-.plain li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.plain li { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.plain li span { overflow-wrap: anywhere; }
+.plain li button { flex: none; border: 1px solid var(--line); background: rgba(255,255,255,0.05); border-radius: 12px; padding: 6px 10px; }
 
 .login {
   position: fixed; inset: 0; display: grid; place-items: center; z-index: 5;

@@ -144,7 +144,7 @@
       </section>
       <section>
         <h3>Sleutels</h3>
-        <p class="hint">Meerdere sleutels van dezelfde aanbieder mogen. Bij een limiet gaat de volgende verder. Gemini gebruikt een sleutel uit Google AI Studio.</p>
+        <p class="hint">Meerdere sleutels van dezelfde aanbieder mogen. Bij een limiet gaat de volgende verder. Een extra Cursor-abonnement gaat ook via een extra sleutel. Gemini gebruikt een sleutel uit Google AI Studio.</p>
         <div class="row">
           <select id="acc-provider">
             <option value="anthropic">Claude API</option>
@@ -168,6 +168,21 @@
         <label class="check"><input id="cli-gemini" type="checkbox" checked> Gemini</label>
         <p class="hint">Een Gemini-abonnement loopt via Antigravity. Log één keer in met <code>agy</code>. Een API-sleutel blijft de open koppeling.</p>
         <p id="cli-state" class="hint"></p>
+        <p class="hint">Nog een abonnement van dezelfde aanbieder krijgt een eigen map. Log daarna zelf in met het getoonde commando. De app leest die login niet uit.</p>
+        <div class="row">
+          <select id="sub-provider">
+            <option value="claude">Claude</option>
+            <option value="codex">ChatGPT</option>
+            <option value="gemini">Gemini CLI</option>
+          </select>
+          <input id="sub-label" placeholder="Naam, bijvoorbeeld werk">
+        </div>
+        <button id="sub-add" class="ghost" type="button">Abonnement toevoegen</button>
+        <ul id="sub-list" class="plain"></ul>
+      </section>
+      <section>
+        <h3>Privacy</h3>
+        <p class="hint">Het privacyfilter staat altijd aan. E-mail, telefoon, BSN, IBAN en adres gaan niet naar een AI. Als klantdata niet veilig te scheiden is, stopt de vraag.</p>
       </section>
       <section>
         <h3>Telefoon</h3>

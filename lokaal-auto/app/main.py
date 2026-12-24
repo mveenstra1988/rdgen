@@ -27,7 +27,7 @@ async def lifespan(_app: FastAPI):
     await runtime.stop_server()
 
 
-app = FastAPI(title="Lokaal Auto", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="Lokaal Auto", version="0.4.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
 
 
@@ -78,6 +78,11 @@ class AccountIn(BaseModel):
     label: str = ""
     api_key: str = ""
     base_url: str = ""
+
+
+class SubscriptionIn(BaseModel):
+    provider: str
+    label: str = ""
 
 
 class LoginIn(BaseModel):
@@ -142,6 +147,7 @@ async def status(request: Request):
         "lmstudio": {"online": online, "detail": detail, "models": models},
         "cli": providers.cli_status(),
         "accounts": settings_mod.public_settings()["accounts"],
+        "subscriptions": settings_mod.public_settings()["subscriptions"],
         "models": catalog,
         "lan": {
             "enabled": bool(cfg.get("lan_enabled")),
@@ -184,6 +190,23 @@ async def post_account(body: AccountIn):
 @app.delete("/api/accounts/{account_id}")
 async def remove_account(account_id: str):
     settings_mod.delete_account(account_id)
+    providers.clear_catalog_cache()
+    return {"ok": True}
+
+
+@app.post("/api/subscriptions")
+async def post_subscription(body: SubscriptionIn):
+    try:
+        item = settings_mod.add_subscription(body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    providers.clear_catalog_cache()
+    return item
+
+
+@app.delete("/api/subscriptions/{sub_id}")
+async def remove_subscription(sub_id: str):
+    settings_mod.delete_subscription(sub_id)
     providers.clear_catalog_cache()
     return {"ok": True}
 
