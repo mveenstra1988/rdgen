@@ -122,7 +122,7 @@ async function refreshStatus() {
 
 function fillSettings(status) {
   const cli = status.cli || {};
-  document.getElementById("cli-state").textContent = ["claude", "codex", "cursor"]
+  document.getElementById("cli-state").textContent = ["claude", "codex", "cursor", "gemini", "antigravity"]
     .map((name) => `${name}: ${cli[name]?.detail || "onbekend"}`)
     .join(" · ");
   const list = document.getElementById("acc-list");
@@ -150,6 +150,7 @@ async function loadSettingsForm() {
   document.getElementById("cli-claude").checked = !!data.use_cli?.claude;
   document.getElementById("cli-codex").checked = !!data.use_cli?.codex;
   document.getElementById("cli-cursor").checked = !!data.use_cli?.cursor;
+  document.getElementById("cli-gemini").checked = !!data.use_cli?.gemini;
   document.getElementById("lan-urls").textContent = (data.lan_urls || []).length
     ? `Open op je telefoon: ${data.lan_urls.join(" of ")}`
     : "Nog geen telefoonadres. Zet telefoontoegang aan en sla op.";
@@ -213,6 +214,7 @@ document.getElementById("save-settings").addEventListener("click", async () => {
           claude: document.getElementById("cli-claude").checked,
           codex: document.getElementById("cli-codex").checked,
           cursor: document.getElementById("cli-cursor").checked,
+          gemini: document.getElementById("cli-gemini").checked,
         },
       }),
     });
@@ -301,13 +303,14 @@ els.input.addEventListener("keydown", (event) => {
 function showView(name) {
   for (const view of document.querySelectorAll(".view")) view.hidden = view.id !== `view-${name}`;
   for (const btn of document.querySelectorAll(".modes button")) btn.classList.toggle("active", btn.dataset.view === name);
-  const titles = { chat: "Chat", models: "Modellen", bots: "Bots", import: "Importeren" };
+  const titles = { chat: "Chat", models: "Modellen", bots: "Bots", import: "Importeren", skills: "Skills" };
   els.title.textContent = titles[name] || "Chat";
   document.getElementById("model-wrap").hidden = name !== "chat";
   document.getElementById("new-chat").hidden = name !== "chat";
   if (name === "models") loadModels();
   if (name === "bots") loadBots();
   if (name === "import") loadImport();
+  if (name === "skills") loadSkills();
   els.rail.classList.remove("open");
 }
 
@@ -472,6 +475,44 @@ document.getElementById("import-run").addEventListener("click", async () => {
   const data = await api("/api/import", { method: "POST", body: JSON.stringify({}) });
   msg.textContent = `${data.imported} gesprekken geïmporteerd.`;
   await refreshChats();
+});
+
+function skillCard(skill) {
+  const card = document.createElement("article");
+  card.className = "card";
+  const title = document.createElement("h3");
+  title.textContent = skill.name || "Skill";
+  const detail = document.createElement("p");
+  detail.className = "hint";
+  const kind = skill.kind === "router" ? "router" : "skill";
+  detail.textContent = `${skill.source} · ${kind} · ${skill.description || ""}`;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "ghost";
+  btn.textContent = skill.enabled ? "Aan" : "Uit";
+  btn.addEventListener("click", async () => {
+    await api(`/api/skills/${encodeURIComponent(skill.id)}`, {
+      method: "POST",
+      body: JSON.stringify({ enabled: !skill.enabled }),
+    });
+    await loadSkills();
+  });
+  card.append(title, detail, btn);
+  return card;
+}
+
+async function loadSkills() {
+  const data = await api("/api/skills");
+  const box = document.getElementById("skill-cards");
+  box.innerHTML = "";
+  const items = [...(data.routers || []), ...(data.skills || [])];
+  for (const skill of items) box.appendChild(skillCard(skill));
+  document.getElementById("skills-msg").textContent = `${(data.skills || []).length} skills en ${(data.routers || []).length} routers.`;
+}
+
+document.getElementById("skills-adopt").addEventListener("click", async () => {
+  await api("/api/skills/adopt", { method: "POST", body: "{}" });
+  await loadSkills();
 });
 
 async function boot() {

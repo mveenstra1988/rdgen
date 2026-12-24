@@ -21,7 +21,10 @@ FALLBACK_MODELS = {
     "cursor": ["auto"],
     "claude_cli": ["sonnet"],
     "codex_cli": ["codex"],
+    "gemini": ["gemini-4-carbon", "gemini-4-neon", "gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash"],
+    "gemini_cli": ["auto"],
 }
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 _models_cache: dict[str, Any] = {"at": 0.0, "items": []}
 _cli_cache: dict[str, Any] = {"at": 0.0, "items": None}
@@ -46,10 +49,12 @@ def cli_status() -> dict[str, Any]:
         "claude": (["claude"], None),
         "codex": (["codex"], ["login", "status"]),
         "cursor": (["agent", "cursor-agent"], ["status"]),
+        "gemini": (["gemini"], None),
+        "antigravity": (["agy"], None),
     }
     for name, (bins, status_args) in specs.items():
         binary = _cli_bin(bins)
-        enabled = bool(use.get(name, True))
+        enabled = bool(use.get("gemini" if name == "antigravity" else name, True))
         ready = False
         detail = "niet gevonden"
         if binary and enabled:
@@ -215,6 +220,27 @@ async def catalog(force: bool = False) -> list[dict[str, Any]]:
                         "account_id": account.get("id"),
                     }
                 )
+        elif provider == "gemini" and key:
+            base = account.get("base_url") or GEMINI_URL
+            models = list(FALLBACK_MODELS["gemini"])
+            if force:
+                try:
+                    listed = await _list_gemini_models(base, key)
+                    if listed:
+                        models = listed[:12]
+                except Exception:
+                    pass
+            for mid in models:
+                items.append(
+                    {
+                        "id": f"gemini:{account.get('id')}:{mid}",
+                        "provider": "gemini",
+                        "model": mid,
+                        "label": f"{account.get('label')}: {mid}",
+                        "local": False,
+                        "account_id": account.get("id"),
+                    }
+                )
         elif provider == "cursor" and key:
             items.append(
                 {
@@ -249,6 +275,28 @@ async def catalog(force: bool = False) -> list[dict[str, Any]]:
                 "account_id": "codex_cli",
             }
         )
+    if cli.get("antigravity", {}).get("available"):
+        items.append(
+            {
+                "id": "antigravity_cli:local:auto",
+                "provider": "antigravity_cli",
+                "model": "auto",
+                "label": "Gemini-abonnement op deze computer",
+                "local": False,
+                "account_id": "antigravity_cli",
+            }
+        )
+    elif cli.get("gemini", {}).get("available"):
+        items.append(
+            {
+                "id": "gemini_cli:local:auto",
+                "provider": "gemini_cli",
+                "model": "auto",
+                "label": "Gemini op deze computer",
+                "local": False,
+                "account_id": "gemini_cli",
+            }
+        )
     if cli["cursor"]["available"]:
         items.append(
             {
@@ -263,6 +311,26 @@ async def catalog(force: bool = False) -> list[dict[str, Any]]:
     _models_cache["at"] = now
     _models_cache["items"] = items
     return list(items)
+
+
+async def _list_gemini_models(base: str, key: str) -> list[str]:
+    headers = {"x-goog-api-key": key}
+    async with httpx.AsyncClient(timeout=8) as client:
+        res = await client.get(f"{base.rstrip('/')}/models", headers=headers)
+        res.raise_for_status()
+        data = res.json()
+    ids = []
+    for item in data.get("models") or []:
+        methods = item.get("supportedGenerationMethods") or item.get("supported_generation_methods") or []
+        if methods and "generateContent" not in methods and "streamGenerateContent" not in methods:
+            continue
+        name = str(item.get("name") or item.get("id") or "")
+        mid = name.split("/")[-1]
+        low = mid.lower()
+        if not mid or any(skip in low for skip in ("embed", "imagen", "tts", "live", "image", "audio", "banana")):
+            continue
+        ids.append(mid)
+    return ids
 
 
 def _prefer_chat_models(ids: list[str]) -> list[str]:
@@ -299,11 +367,11 @@ async def stream_model(choice: dict[str, Any], messages: list[dict[str, str]]) -
         async for piece in _stream_openai(cfg["lmstudio_url"], "", choice["model"], messages, openai_limits=False):
             yield piece
         return
-    if provider in {"openai", "openai_compat", "anthropic", "cursor"}:
+    if provider in {"openai", "openai_compat", "anthropic", "cursor", "gemini"}:
         async for piece in _stream_with_accounts(choice, messages):
             yield piece
         return
-    if provider in {"claude_cli", "codex_cli", "cursor_cli"}:
+    if provider in {"claude_cli", "codex_cli", "cursor_cli", "gemini_cli", "antigravity_cli"}:
         text = await _run_cli(provider, choice.get("model") or "", messages)
         yield text
         return
@@ -323,6 +391,9 @@ async def _stream_with_accounts(choice: dict[str, Any], messages: list[dict[str,
             if provider == "anthropic":
                 base = account.get("base_url") or ANTHROPIC_URL
                 agen = _stream_anthropic(base, account["api_key"], choice["model"], messages)
+            elif provider == "gemini":
+                base = account.get("base_url") or GEMINI_URL
+                agen = _stream_gemini(base, account["api_key"], choice["model"], messages)
             elif provider == "cursor":
                 text = await _run_cli("cursor_cli", choice.get("model") or "auto", messages, api_key=account.get("api_key"))
                 mark_account(account["id"])
@@ -430,6 +501,41 @@ async def _stream_anthropic(base: str, key: str, model: str, messages: list[dict
                         yield str(text)
 
 
+async def _stream_gemini(base: str, key: str, model: str, messages: list[dict[str, str]]) -> AsyncIterator[str]:
+    contents = []
+    system = "\n\n".join(m["content"] for m in messages if m.get("role") == "system")
+    for msg in messages:
+        if msg.get("role") == "user":
+            contents.append({"role": "user", "parts": [{"text": msg.get("content") or ""}]})
+        elif msg.get("role") == "assistant":
+            contents.append({"role": "model", "parts": [{"text": msg.get("content") or ""}]})
+    payload: dict[str, Any] = {"contents": contents}
+    if system:
+        payload["systemInstruction"] = {"parts": [{"text": system}]}
+    headers = {"x-goog-api-key": key, "content-type": "application/json"}
+    url = f"{base.rstrip('/')}/models/{model}:streamGenerateContent?alt=sse"
+    async with httpx.AsyncClient(timeout=120) as client:
+        async with client.stream("POST", url, headers=headers, json=payload) as res:
+            if res.status_code >= 400:
+                body = (await res.aread()).decode("utf-8", "replace")
+                raise RuntimeError(f"{res.status_code} {body[:300]}")
+            async for line in res.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if not data:
+                    continue
+                try:
+                    obj = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                parts = (((obj.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+                for part in parts:
+                    text = part.get("text")
+                    if text:
+                        yield str(text)
+
+
 def _transcript(messages: list[dict[str, str]]) -> str:
     lines = [
         "Je bent een zorgvuldige assistent. Antwoord alleen op de laatste vraag.",
@@ -457,6 +563,18 @@ async def _run_cli(provider: str, model: str, messages: list[dict[str, str]], ap
         if not binary:
             raise RuntimeError("Codex CLI niet gevonden.")
         argv = [binary, "exec", "--ephemeral", prompt]
+    elif provider == "antigravity_cli":
+        binary = _cli_bin(["agy"])
+        if not binary:
+            raise RuntimeError("Antigravity CLI niet gevonden. Log eerst in met agy.")
+        argv = [binary, "--mode", "plan", "-p", prompt]
+    elif provider == "gemini_cli":
+        binary = _cli_bin(["gemini"])
+        if not binary:
+            raise RuntimeError("Gemini CLI niet gevonden.")
+        if api_key:
+            env["GEMINI_API_KEY"] = api_key
+        argv = [binary, "-p", prompt]
     elif provider == "cursor_cli":
         binary = _cli_bin(["agent", "cursor-agent"])
         if not binary:

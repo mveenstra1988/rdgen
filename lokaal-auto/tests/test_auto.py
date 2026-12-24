@@ -20,7 +20,7 @@ def client(home):
 
     providers.clear_catalog_cache()
     data = settings.load()
-    data["use_cli"] = {"claude": False, "codex": False, "cursor": False}
+    data["use_cli"] = {"claude": False, "codex": False, "cursor": False, "gemini": False}
     settings.save(data)
     providers.clear_catalog_cache()
     return TestClient(app)

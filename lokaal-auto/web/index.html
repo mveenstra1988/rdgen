@@ -32,6 +32,7 @@
         <button type="button" data-view="models">Modellen</button>
         <button type="button" data-view="bots">Bots</button>
         <button type="button" data-view="import">Importeren</button>
+        <button type="button" data-view="skills">Skills</button>
       </nav>
       <button id="new-chat" class="primary" type="button">Nieuwe chat</button>
       <nav id="chat-list" class="chat-list" aria-label="Chats"></nav>
@@ -117,6 +118,16 @@
         <button id="import-run" class="primary" type="button">Alles importeren</button>
         <p id="import-msg" class="hint"></p>
       </section>
+
+      <section id="view-skills" class="view panel" hidden>
+        <div class="hero">
+          <h2>Skills en routers</h2>
+          <p>Neemt skills, regels en routers over uit Claude, Cursor en de werkmap. Per vraag gaan alleen de passende instructies mee.</p>
+        </div>
+        <button id="skills-adopt" class="primary" type="button">Overnemen</button>
+        <p id="skills-msg" class="hint"></p>
+        <div class="cards" id="skill-cards"></div>
+      </section>
     </main>
   </div>
 
@@ -133,12 +144,13 @@
       </section>
       <section>
         <h3>Sleutels</h3>
-        <p class="hint">Meerdere sleutels van dezelfde aanbieder mogen. Bij een limiet gaat de volgende verder.</p>
+        <p class="hint">Meerdere sleutels van dezelfde aanbieder mogen. Bij een limiet gaat de volgende verder. Gemini gebruikt een sleutel uit Google AI Studio.</p>
         <div class="row">
           <select id="acc-provider">
             <option value="anthropic">Claude API</option>
             <option value="openai">ChatGPT API</option>
             <option value="cursor">Cursor API-sleutel</option>
+            <option value="gemini">Gemini API</option>
             <option value="openai_compat">Eigen adres</option>
           </select>
           <input id="acc-label" placeholder="Naam">
@@ -153,6 +165,8 @@
         <label class="check"><input id="cli-claude" type="checkbox" checked> Claude</label>
         <label class="check"><input id="cli-codex" type="checkbox" checked> ChatGPT</label>
         <label class="check"><input id="cli-cursor" type="checkbox" checked> Cursor</label>
+        <label class="check"><input id="cli-gemini" type="checkbox" checked> Gemini</label>
+        <p class="hint">Een Gemini-abonnement loopt via Antigravity. Log één keer in met <code>agy</code>. Een API-sleutel blijft de open koppeling.</p>
         <p id="cli-state" class="hint"></p>
       </section>
       <section>

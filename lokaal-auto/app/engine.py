@@ -12,10 +12,19 @@ SYSTEM = (
 )
 
 
-def _history(chat: dict[str, Any], workspace: str) -> list[dict[str, str]]:
+def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[dict[str, str]]:
     system = SYSTEM
     if workspace:
         system += "\n\nWerkmap: " + workspace + "\n" + tools.TOOL_HELP
+    skill_text = ""
+    try:
+        from app.skills import prompt_block
+
+        skill_text = prompt_block(chat_hint)
+    except Exception:
+        skill_text = ""
+    if skill_text:
+        system += "\n\n" + skill_text
     messages = [{"role": "system", "content": system}]
     for msg in chat.get("messages") or []:
         if msg.get("role") in {"user", "assistant"} and msg.get("content"):
@@ -61,7 +70,7 @@ async def answer_turn(chat_id: str, text: str, pinned: str | None = None) -> Asy
     yield {"type": "route", "route": _public_route(decision)}
 
     workspace = (settings_mod.load().get("workspace") or "").strip()
-    history = _history(chat, workspace)
+    history = _history(chat, workspace, text)
     errors: list[str] = []
     draft = ""
     used = decision["model"]

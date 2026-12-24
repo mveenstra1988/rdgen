@@ -12,7 +12,7 @@ def _score(model: dict[str, Any], intent: Intent) -> int:
     score = 10
     if intent.kind == "simple":
         score += 40 if local else 0
-        if any(tag in name for tag in ("haiku", "luna", "mini", "flash")):
+        if any(tag in name for tag in ("haiku", "luna", "mini", "flash", "helium", "hydrogen")):
             score += 18
         if any(tag in name for tag in ("opus", "astra", "fable")):
             score -= 8
@@ -21,8 +21,8 @@ def _score(model: dict[str, Any], intent: Intent) -> int:
             score += 16
         if provider in {"anthropic", "claude_cli"}:
             score += 28
-        if provider in {"openai", "codex_cli", "openai_compat"}:
-            score += 24
+        if provider in {"openai", "codex_cli", "openai_compat", "gemini", "gemini_cli", "antigravity_cli"}:
+            score += 22
         if provider in {"cursor", "cursor_cli"}:
             score += 26
         if any(tag in name for tag in ("opus", "sonnet", "astra", "sol", "codex")):
@@ -32,7 +32,7 @@ def _score(model: dict[str, Any], intent: Intent) -> int:
     elif intent.kind == "write":
         if provider in {"anthropic", "claude_cli"}:
             score += 30
-        if provider in {"openai", "codex_cli"}:
+        if provider in {"openai", "codex_cli", "gemini", "gemini_cli"}:
             score += 18
         if local:
             score += 4
@@ -44,14 +44,14 @@ def _score(model: dict[str, Any], intent: Intent) -> int:
     elif intent.kind == "research":
         if any(tag in name for tag in ("opus", "astra", "fable")):
             score += 24
-        if provider in {"anthropic", "openai", "claude_cli", "codex_cli", "cursor", "cursor_cli"}:
-            score += 12
+        if provider in {"anthropic", "openai", "gemini", "claude_cli", "codex_cli", "cursor", "cursor_cli", "gemini_cli", "antigravity_cli"}:
+            score += 16
         if local:
             score -= 4
     else:
         if provider in {"anthropic", "claude_cli"}:
             score += 16
-        if provider in {"openai", "codex_cli"}:
+        if provider in {"openai", "codex_cli", "gemini", "gemini_cli", "antigravity_cli"}:
             score += 14
         if local:
             score += 14 if model.get("role") == "chat" else 8

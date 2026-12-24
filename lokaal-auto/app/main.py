@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import bots, engine, importer, providers, runtime, settings as settings_mod, store
+from app import bots, engine, importer, providers, runtime, settings as settings_mod, skills, store
 from app.netinfo import is_local, lan_urls
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -27,7 +27,7 @@ async def lifespan(_app: FastAPI):
     await runtime.stop_server()
 
 
-app = FastAPI(title="Lokaal Auto", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Lokaal Auto", version="0.3.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
 
 
@@ -58,6 +58,10 @@ class RunIn(BaseModel):
 
 class ImportIn(BaseModel):
     sources: list[str] | None = None
+
+
+class SkillIn(BaseModel):
+    enabled: bool = True
 
 
 class SettingsIn(BaseModel):
@@ -313,3 +317,18 @@ async def import_preview():
 @app.post("/api/import")
 async def import_run(body: ImportIn):
     return importer.run_import(body.sources)
+
+
+@app.get("/api/skills")
+async def get_skills():
+    return skills.public()
+
+
+@app.post("/api/skills/adopt")
+async def adopt_skills():
+    return skills.adopt()
+
+
+@app.post("/api/skills/{skill_id}")
+async def toggle_skill(skill_id: str, body: SkillIn):
+    return skills.set_enabled(skill_id, body.enabled)

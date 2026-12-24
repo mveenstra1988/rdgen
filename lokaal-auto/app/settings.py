@@ -9,7 +9,7 @@ from typing import Any
 
 from app.paths import settings_path
 
-PROVIDERS = ("openai", "anthropic", "cursor", "openai_compat")
+PROVIDERS = ("openai", "anthropic", "cursor", "gemini", "openai_compat")
 
 
 def _default() -> dict[str, Any]:
@@ -20,7 +20,7 @@ def _default() -> dict[str, Any]:
         "pin_salt": "",
         "pin_hash": "",
         "accounts": [],
-        "use_cli": {"claude": True, "codex": True, "cursor": True},
+        "use_cli": {"claude": True, "codex": True, "cursor": True, "gemini": True},
         "workspace": "",
     }
 
@@ -39,6 +39,8 @@ def load() -> dict[str, Any]:
                 data["accounts"] = []
             if not isinstance(data.get("use_cli"), dict):
                 data["use_cli"] = _default()["use_cli"]
+            for name in ("claude", "codex", "cursor", "gemini"):
+                data["use_cli"].setdefault(name, True)
     return data
 
 
@@ -86,7 +88,7 @@ def update_settings(payload: dict[str, Any]) -> dict[str, Any]:
     if "quality_review" in payload:
         data["quality_review"] = bool(payload.get("quality_review"))
     if "use_cli" in payload and isinstance(payload["use_cli"], dict):
-        for name in ("claude", "codex", "cursor"):
+        for name in ("claude", "codex", "cursor", "gemini"):
             if name in payload["use_cli"]:
                 data["use_cli"][name] = bool(payload["use_cli"][name])
     if "lan_enabled" in payload:
