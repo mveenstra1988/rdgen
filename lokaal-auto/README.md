@@ -1,6 +1,20 @@
 # Lokaal Auto
 
-Eén chat op je eigen computer. Auto kiest bij **elke vraag** opnieuw welk model antwoordt. Een gesprek blijft hetzelfde, de modelkeuze niet.
+Eén app op je Mac. Chat, lokale modellen, bots en import zitten in hetzelfde venster. Auto kiest bij **elke vraag** opnieuw welk model antwoordt.
+
+## Installeren
+
+Op de Mac:
+
+```bash
+cd lokaal-auto
+bash mac/build-dmg.sh
+open dist/Lokaal-Auto.dmg
+```
+
+Sleep **Lokaal Auto** naar Programma's. Zet het icoon in het Dock. Openen start de chat en de lokale modellen. Het venster sluiten stopt alles weer.
+
+De eerste keer heeft de app de lokale modelruntime van LM Studio nodig. Daarna downloadt, laadt en stopt Lokaal Auto de modellen zelf. De app kijkt naar het geheugen van de Mac en kiest de chat- en codemodellen uit de geheugentabel.
 
 ## Wat het koppelt
 

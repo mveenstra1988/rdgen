@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Any, AsyncIterator
 
-from app import providers, router, settings as settings_mod, store
+from app import providers, router, runtime, settings as settings_mod, store, tools
 
 
 SYSTEM = (
@@ -12,8 +12,11 @@ SYSTEM = (
 )
 
 
-def _history(chat: dict[str, Any]) -> list[dict[str, str]]:
-    messages = [{"role": "system", "content": SYSTEM}]
+def _history(chat: dict[str, Any], workspace: str) -> list[dict[str, str]]:
+    system = SYSTEM
+    if workspace:
+        system += "\n\nWerkmap: " + workspace + "\n" + tools.TOOL_HELP
+    messages = [{"role": "system", "content": system}]
     for msg in chat.get("messages") or []:
         if msg.get("role") in {"user", "assistant"} and msg.get("content"):
             messages.append({"role": msg["role"], "content": msg["content"]})
@@ -46,11 +49,19 @@ async def answer_turn(chat_id: str, text: str, pinned: str | None = None) -> Asy
         chat["title"] = text[:48]
     store.save_chat(chat)
 
-    models = await providers.catalog()
+    from app.intent import classify
+
+    intent = classify(text, _previous_user(chat))
+    if runtime.lms_bin():
+        yield {"type": "status", "text": "Lokaal model klaarzetten."}
+        await runtime.ensure_for_intent(intent.kind)
+
+    models = await providers.catalog(force=True)
     decision = router.plan(text, models, _previous_user(chat), pinned)
     yield {"type": "route", "route": _public_route(decision)}
 
-    history = _history(chat)
+    workspace = (settings_mod.load().get("workspace") or "").strip()
+    history = _history(chat, workspace)
     errors: list[str] = []
     draft = ""
     used = decision["model"]
@@ -72,6 +83,25 @@ async def answer_turn(chat_id: str, text: str, pinned: str | None = None) -> Asy
             yield {"type": "retry", "text": f"{choice.get('label')} lukte niet, volgende model."}
     if not draft:
         raise RuntimeError("Geen model gaf antwoord. " + " | ".join(errors[-3:]))
+
+    if workspace:
+        root = tools.workspace_root(workspace)
+        for _round in range(5):
+            calls = tools.parse_tools(draft)
+            if not calls:
+                break
+            results = []
+            for name, payload in calls[:4]:
+                yield {"type": "tool", "text": f"{name}"}
+                try:
+                    output = tools.run_tool(root, name, payload)
+                except Exception as exc:
+                    output = str(exc)
+                results.append(f"{name}: {output}")
+            history.append({"role": "assistant", "content": draft})
+            history.append({"role": "user", "content": "Tooluitslag:\n" + "\n\n".join(results)})
+            draft = await _collect(used, history)
+            yield {"type": "replace", "text": draft}
 
     review_note = ""
     cfg = settings_mod.load()

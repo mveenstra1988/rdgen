@@ -11,7 +11,7 @@
     <form id="login-form" class="login-card">
       <p class="eyebrow">Lokaal Auto</p>
       <h1>Pincode</h1>
-      <p>Deze Mac deelt de chat op je eigen netwerk. Vul de pincode in.</p>
+      <p>Deze Mac deelt de app op je eigen netwerk. Vul de pincode in.</p>
       <input id="pin" inputmode="numeric" autocomplete="one-time-code" placeholder="Pincode">
       <button type="submit">Openen</button>
       <p id="login-error" class="error" hidden></p>
@@ -24,9 +24,15 @@
         <span class="mark">A</span>
         <div>
           <strong>Lokaal Auto</strong>
-          <small>per vraag het juiste model</small>
+          <small>chat, modellen en bots</small>
         </div>
       </div>
+      <nav class="modes" aria-label="Onderdelen">
+        <button type="button" data-view="chat" class="active">Chat</button>
+        <button type="button" data-view="models">Modellen</button>
+        <button type="button" data-view="bots">Bots</button>
+        <button type="button" data-view="import">Importeren</button>
+      </nav>
       <button id="new-chat" class="primary" type="button">Nieuwe chat</button>
       <nav id="chat-list" class="chat-list" aria-label="Chats"></nav>
       <button id="open-settings" class="ghost" type="button">Instellingen</button>
@@ -34,30 +40,83 @@
 
     <main class="stage">
       <header class="top">
-        <button id="toggle-rail" class="icon" type="button" aria-label="Chats">Chats</button>
+        <button id="toggle-rail" class="icon" type="button" aria-label="Menu">Menu</button>
         <div>
-          <h1 id="chat-title">Nieuwe chat</h1>
-          <p id="status-line">Modellen laden…</p>
+          <h1 id="view-title">Chat</h1>
+          <p id="status-line">Klaarzetten…</p>
         </div>
-        <label class="picker">
+        <label class="picker" id="model-wrap">
           <span>Deze vraag</span>
-          <select id="model-pick">
-            <option value="auto">Auto</option>
-          </select>
+          <select id="model-pick"><option value="auto">Auto</option></select>
         </label>
       </header>
 
-      <section id="thread" class="thread" aria-live="polite">
-        <div class="empty">
-          <h2>Stel een vraag.</h2>
-          <p>Auto kiest bij elk bericht opnieuw. Een codevraag en een korte uitleg hoeven niet hetzelfde model te krijgen.</p>
+      <section id="view-chat" class="view">
+        <div id="thread" class="thread" aria-live="polite">
+          <div class="empty">
+            <h2>Waar wil je aan werken?</h2>
+            <p>Auto kiest per vraag het model. Met een werkmap kan de chat bestanden lezen, aanpassen en commando's uitvoeren.</p>
+          </div>
+        </div>
+        <form id="composer" class="composer">
+          <textarea id="input" rows="1" placeholder="Vraag iets, of geef een taak"></textarea>
+          <button type="submit">Stuur</button>
+        </form>
+      </section>
+
+      <section id="view-models" class="view panel" hidden>
+        <div class="hero">
+          <h2>Lokale modellen</h2>
+          <p id="machine-line">Deze Mac wordt bekeken.</p>
+        </div>
+        <div class="cards" id="model-cards"></div>
+        <p id="model-note" class="hint"></p>
+        <button id="prepare-models" class="primary" type="button">Server starten en geladen modellen klaarzetten</button>
+      </section>
+
+      <section id="view-bots" class="view panel" hidden>
+        <div class="hero">
+          <h2>Bots en teams</h2>
+          <p>Een bot doet één taak. Een team laat meerdere bots na elkaar werken.</p>
+        </div>
+        <div class="split">
+          <form id="bot-form" class="card">
+            <h3>Nieuwe bot</h3>
+            <input id="bot-name" placeholder="Naam">
+            <textarea id="bot-instruction" rows="4" placeholder="Wat moet deze bot doen?"></textarea>
+            <button class="primary" type="submit">Bot bewaren</button>
+          </form>
+          <form id="team-form" class="card">
+            <h3>Nieuw team</h3>
+            <input id="team-name" placeholder="Teamnaam">
+            <div id="team-members" class="checks"></div>
+            <button class="primary" type="submit">Team bewaren</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3>Starten</h3>
+          <textarea id="bot-task" rows="3" placeholder="Welke taak moeten ze doen?"></textarea>
+          <div class="row">
+            <select id="bot-pick"></select>
+            <select id="team-pick"></select>
+          </div>
+          <div class="row">
+            <button id="run-bot" class="primary" type="button">Start bot</button>
+            <button id="run-team" class="ghost" type="button">Start team</button>
+          </div>
+          <pre id="bot-output" class="output"></pre>
         </div>
       </section>
 
-      <form id="composer" class="composer">
-        <textarea id="input" rows="1" placeholder="Vraag iets"></textarea>
-        <button type="submit">Stuur</button>
-      </form>
+      <section id="view-import" class="view panel" hidden>
+        <div class="hero">
+          <h2>Importeren</h2>
+          <p>Haalt gesprekken rechtstreeks uit Claude, ChatGPT en Cursor op deze Mac. Er worden geen wachtwoorden of inlogtokens gelezen.</p>
+        </div>
+        <div class="cards" id="import-cards"></div>
+        <button id="import-run" class="primary" type="button">Alles importeren</button>
+        <p id="import-msg" class="hint"></p>
+      </section>
     </main>
   </div>
 
@@ -68,13 +127,10 @@
     </form>
     <div class="sheet-body">
       <section>
-        <h3>LM Studio</h3>
-        <label>Adres
-          <input id="lm-url" value="http://127.0.0.1:1234/v1">
-        </label>
-        <p id="lm-state" class="hint"></p>
+        <h3>Werkmap</h3>
+        <p class="hint">Kies de map waarin de chat bestanden mag lezen en aanpassen.</p>
+        <input id="workspace" placeholder="/Users/jij/project">
       </section>
-
       <section>
         <h3>Sleutels</h3>
         <p class="hint">Meerdere sleutels van dezelfde aanbieder mogen. Bij een limiet gaat de volgende verder.</p>
@@ -85,39 +141,30 @@
             <option value="cursor">Cursor API-sleutel</option>
             <option value="openai_compat">Eigen adres</option>
           </select>
-          <input id="acc-label" placeholder="Naam, bijvoorbeeld Claude werk">
+          <input id="acc-label" placeholder="Naam">
         </div>
         <input id="acc-key" type="password" placeholder="Sleutel">
         <input id="acc-url" placeholder="Alleen nodig bij een eigen adres">
         <button id="acc-add" type="button">Sleutel toevoegen</button>
         <ul id="acc-list" class="plain"></ul>
       </section>
-
       <section>
         <h3>Abonnement op deze computer</h3>
-        <p class="hint">Als Claude, ChatGPT of Cursor al is ingelogd via hun eigen programma, kan Auto die gebruiken. Het antwoord komt dan via dat programma, alleen lezen.</p>
         <label class="check"><input id="cli-claude" type="checkbox" checked> Claude</label>
         <label class="check"><input id="cli-codex" type="checkbox" checked> ChatGPT</label>
         <label class="check"><input id="cli-cursor" type="checkbox" checked> Cursor</label>
         <p id="cli-state" class="hint"></p>
       </section>
-
       <section>
         <h3>Telefoon</h3>
-        <p class="hint">Zet dit aan als de Mac aan staat en je telefoon op hetzelfde netwerk zit. De pincode houdt anderen buiten.</p>
-        <label>Pincode
-          <input id="lan-pin" inputmode="numeric" placeholder="Minstens 4 cijfers">
-        </label>
+        <label>Pincode <input id="lan-pin" inputmode="numeric" placeholder="Minstens 4 cijfers"></label>
         <label class="check"><input id="lan-on" type="checkbox"> Bereikbaar voor mijn telefoon</label>
         <p id="lan-urls" class="hint"></p>
       </section>
-
       <section>
         <h3>Snelheid</h3>
-        <label class="check"><input id="review-on" type="checkbox"> Lastige antwoorden laten nakijken door een tweede model</label>
-        <p class="hint">Standaard uit. Het eerste antwoord verschijnt dan meteen.</p>
+        <label class="check"><input id="review-on" type="checkbox"> Lastige antwoorden laten nakijken</label>
       </section>
-
       <button id="save-settings" class="primary" type="button">Opslaan</button>
       <p id="settings-msg" class="hint"></p>
     </div>

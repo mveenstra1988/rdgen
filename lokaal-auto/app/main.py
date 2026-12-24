@@ -5,18 +5,29 @@ import os
 from pathlib import Path
 from typing import Any
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import engine, providers, settings as settings_mod, store
+from app import bots, engine, importer, providers, runtime, settings as settings_mod, store
 from app.netinfo import is_local, lan_urls
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 PORT = int(os.environ.get("LOKAAL_AUTO_PORT", "8788"))
 
-app = FastAPI(title="Lokaal Auto", version="0.1.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    import asyncio
+
+    asyncio.create_task(runtime.warm())
+    yield
+    await runtime.stop_server()
+
+
+app = FastAPI(title="Lokaal Auto", version="0.2.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
 
 
@@ -25,12 +36,37 @@ class ChatIn(BaseModel):
     model: str | None = "auto"
 
 
+class LocalIn(BaseModel):
+    role: str = "chat"
+
+
+class BotIn(BaseModel):
+    name: str = "Bot"
+    instruction: str = ""
+    id: str | None = None
+
+
+class TeamIn(BaseModel):
+    name: str = "Team"
+    members: list[str] = []
+    id: str | None = None
+
+
+class RunIn(BaseModel):
+    text: str = Field(min_length=1)
+
+
+class ImportIn(BaseModel):
+    sources: list[str] | None = None
+
+
 class SettingsIn(BaseModel):
     lmstudio_url: str | None = None
     quality_review: bool | None = None
     lan_enabled: bool | None = None
     pin: str | None = None
     use_cli: dict[str, bool] | None = None
+    workspace: str | None = None
 
 
 class AccountIn(BaseModel):
@@ -203,3 +239,77 @@ async def preview_route(body: ChatIn):
         "model": model.get("label"),
         "model_id": model.get("id"),
     }
+
+
+@app.get("/api/local")
+async def local_status():
+    return await runtime.snapshot()
+
+
+@app.post("/api/local/prepare")
+async def local_prepare():
+    await runtime.warm()
+    return await runtime.snapshot()
+
+
+@app.post("/api/local/download")
+async def local_download(body: LocalIn):
+    role = "code" if body.role == "code" else "chat"
+    return runtime.start_download(role)
+
+
+@app.get("/api/local/jobs/{job_id}")
+async def local_job(job_id: str):
+    job = runtime.job(job_id)
+    if not job:
+        raise HTTPException(404, "Download niet gevonden.")
+    return job
+
+
+@app.get("/api/bots")
+async def get_bots():
+    return bots.list_all()
+
+
+@app.post("/api/bots")
+async def post_bot(body: BotIn):
+    return bots.save_bot(body.model_dump())
+
+
+@app.post("/api/teams")
+async def post_team(body: TeamIn):
+    return bots.save_team(body.model_dump())
+
+
+@app.post("/api/bots/{bot_id}/run")
+async def run_bot(bot_id: str, body: RunIn):
+    async def events():
+        try:
+            async for event in bots.run_bot(bot_id, body.text):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'text': str(exc)}, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@app.post("/api/teams/{team_id}/run")
+async def run_team(team_id: str, body: RunIn):
+    async def events():
+        try:
+            async for event in bots.run_team(team_id, body.text):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'text': str(exc)}, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@app.get("/api/import/preview")
+async def import_preview():
+    return importer.preview()
+
+
+@app.post("/api/import")
+async def import_run(body: ImportIn):
+    return importer.run_import(body.sources)

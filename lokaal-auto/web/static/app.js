@@ -7,7 +7,7 @@ const els = {
   login: document.getElementById("login"),
   thread: document.getElementById("thread"),
   list: document.getElementById("chat-list"),
-  title: document.getElementById("chat-title"),
+  title: document.getElementById("view-title"),
   status: document.getElementById("status-line"),
   input: document.getElementById("input"),
   pick: document.getElementById("model-pick"),
@@ -49,7 +49,7 @@ function renderMarkdown(text) {
 }
 
 function showEmpty() {
-  els.thread.innerHTML = `<div class="empty"><h2>Stel een vraag.</h2><p>Auto kiest bij elk bericht opnieuw. Een codevraag en een korte uitleg hoeven niet hetzelfde model te krijgen.</p></div>`;
+  els.thread.innerHTML = `<div class="empty"><h2>Waar wil je aan werken?</h2><p>Auto kiest per vraag het model. Met een werkmap kan de chat bestanden lezen, aanpassen en commando's uitvoeren.</p></div>`;
 }
 
 function addMessage(msg) {
@@ -121,9 +121,6 @@ async function refreshStatus() {
 }
 
 function fillSettings(status) {
-  document.getElementById("lm-state").textContent = status.lmstudio.online
-    ? `Online: ${(status.lmstudio.models || []).join(", ") || "geen model geladen"}`
-    : "LM Studio is niet bereikbaar. Start de lokale server in LM Studio.";
   const cli = status.cli || {};
   document.getElementById("cli-state").textContent = ["claude", "codex", "cursor"]
     .map((name) => `${name}: ${cli[name]?.detail || "onbekend"}`)
@@ -147,7 +144,7 @@ function fillSettings(status) {
 
 async function loadSettingsForm() {
   const data = await api("/api/settings");
-  document.getElementById("lm-url").value = data.lmstudio_url || "";
+  document.getElementById("workspace").value = data.workspace || "";
   document.getElementById("lan-on").checked = !!data.lan_enabled;
   document.getElementById("review-on").checked = !!data.quality_review;
   document.getElementById("cli-claude").checked = !!data.use_cli?.claude;
@@ -208,7 +205,7 @@ document.getElementById("save-settings").addEventListener("click", async () => {
     await api("/api/settings", {
       method: "POST",
       body: JSON.stringify({
-        lmstudio_url: document.getElementById("lm-url").value,
+        workspace: document.getElementById("workspace").value,
         lan_enabled: document.getElementById("lan-on").checked,
         pin: document.getElementById("lan-pin").value,
         quality_review: document.getElementById("review-on").checked,
@@ -271,7 +268,7 @@ document.getElementById("composer").addEventListener("submit", async (event) => 
         } else if (event.type === "replace") {
           answer = event.text;
           bubble.innerHTML = renderMarkdown(answer);
-        } else if (event.type === "retry" || event.type === "review") {
+        } else if (event.type === "retry" || event.type === "review" || event.type === "status" || event.type === "tool") {
           routeEl.textContent = event.text;
         } else if (event.type === "error") {
           bubble.textContent = event.text;
@@ -299,6 +296,182 @@ els.input.addEventListener("keydown", (event) => {
     event.preventDefault();
     document.getElementById("composer").requestSubmit();
   }
+});
+
+function showView(name) {
+  for (const view of document.querySelectorAll(".view")) view.hidden = view.id !== `view-${name}`;
+  for (const btn of document.querySelectorAll(".modes button")) btn.classList.toggle("active", btn.dataset.view === name);
+  const titles = { chat: "Chat", models: "Modellen", bots: "Bots", import: "Importeren" };
+  els.title.textContent = titles[name] || "Chat";
+  document.getElementById("model-wrap").hidden = name !== "chat";
+  document.getElementById("new-chat").hidden = name !== "chat";
+  if (name === "models") loadModels();
+  if (name === "bots") loadBots();
+  if (name === "import") loadImport();
+  els.rail.classList.remove("open");
+}
+
+document.querySelectorAll(".modes button").forEach((btn) => {
+  btn.addEventListener("click", () => showView(btn.dataset.view));
+});
+
+async function loadModels() {
+  const data = await api("/api/local");
+  const rec = data.recommend || {};
+  document.getElementById("machine-line").textContent =
+    `${rec.memory_gb || "?"} GB geheugen · ${rec.chip || "deze computer"}`;
+  const box = document.getElementById("model-cards");
+  box.innerHTML = "";
+  for (const role of ["chat", "code"]) {
+    const item = rec[role] || {};
+    const ready = role === "chat" ? data.chat_ready : data.code_ready;
+    const card = document.createElement("article");
+    card.className = "card";
+    card.innerHTML = `<h3>${role === "chat" ? "Chat" : "Code en agents"}</h3>
+      <p>${item.label || ""}</p>
+      <p class="hint">${ready ? "Al gedownload." : "Nog niet gedownload."}</p>`;
+    const btn = document.createElement("button");
+    btn.className = "primary";
+    btn.type = "button";
+    btn.textContent = ready ? "Laden" : "Downloaden en laden";
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      if (!ready) {
+        const job = await api("/api/local/download", { method: "POST", body: JSON.stringify({ role }) });
+        btn.textContent = job.detail || "Bezig…";
+        for (let i = 0; i < 600; i++) {
+          await new Promise((r) => setTimeout(r, 2000));
+          const state = await api(`/api/local/jobs/${job.id}`);
+          btn.textContent = state.detail || state.state;
+          if (state.state !== "bezig") break;
+        }
+      } else {
+        await api("/api/local/prepare", { method: "POST", body: "{}" });
+      }
+      await loadModels();
+    });
+    card.appendChild(btn);
+    box.appendChild(card);
+  }
+  document.getElementById("model-note").textContent = data.runtime
+    ? (data.server ? "De modelserver draait." : "De modelserver staat uit.")
+    : "De lokale modelruntime ontbreekt nog. Installeer LM Studio één keer. Daarna downloadt en start Lokaal Auto de modellen zelf.";
+}
+
+document.getElementById("prepare-models").addEventListener("click", async () => {
+  await api("/api/local/prepare", { method: "POST", body: "{}" });
+  await loadModels();
+});
+
+async function loadBots() {
+  const data = await api("/api/bots");
+  const members = document.getElementById("team-members");
+  members.innerHTML = "";
+  const botPick = document.getElementById("bot-pick");
+  botPick.innerHTML = "";
+  for (const bot of data.bots || []) {
+    const label = document.createElement("label");
+    label.className = "check";
+    label.innerHTML = `<input type="checkbox" value="${bot.id}"> ${bot.name}`;
+    members.appendChild(label);
+    const opt = document.createElement("option");
+    opt.value = bot.id;
+    opt.textContent = bot.name;
+    botPick.appendChild(opt);
+  }
+  const teamPick = document.getElementById("team-pick");
+  teamPick.innerHTML = "";
+  for (const team of data.teams || []) {
+    const opt = document.createElement("option");
+    opt.value = team.id;
+    opt.textContent = team.name;
+    teamPick.appendChild(opt);
+  }
+}
+
+document.getElementById("bot-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await api("/api/bots", {
+    method: "POST",
+    body: JSON.stringify({
+      name: document.getElementById("bot-name").value,
+      instruction: document.getElementById("bot-instruction").value,
+    }),
+  });
+  await loadBots();
+});
+
+document.getElementById("team-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const members = [...document.querySelectorAll("#team-members input:checked")].map((el) => el.value);
+  await api("/api/teams", {
+    method: "POST",
+    body: JSON.stringify({ name: document.getElementById("team-name").value, members }),
+  });
+  await loadBots();
+});
+
+async function runPicked(url) {
+  const out = document.getElementById("bot-output");
+  out.textContent = "Bezig…";
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: document.getElementById("bot-task").value }),
+  });
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  let text = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const parts = buf.split("\n\n");
+    buf = parts.pop() || "";
+    for (const part of parts) {
+      const line = part.split("\n").find((l) => l.startsWith("data:"));
+      if (!line) continue;
+      const event = JSON.parse(line.slice(5).trim());
+      if (event.type === "token") text += event.text || "";
+      if (event.type === "member") text += `\n\n${event.name}\n${event.text}`;
+      if (event.type === "done" && event.text) text = event.text;
+      if (event.type === "error") text = event.text;
+      if (event.type === "step") out.textContent = event.text;
+    }
+  }
+  out.textContent = text || out.textContent;
+}
+
+document.getElementById("run-bot").addEventListener("click", () => {
+  const id = document.getElementById("bot-pick").value;
+  if (id) runPicked(`/api/bots/${id}/run`);
+});
+document.getElementById("run-team").addEventListener("click", () => {
+  const id = document.getElementById("team-pick").value;
+  if (id) runPicked(`/api/teams/${id}/run`);
+});
+
+async function loadImport() {
+  const data = await api("/api/import/preview");
+  const box = document.getElementById("import-cards");
+  box.innerHTML = "";
+  const labels = { claude: "Claude", chatgpt: "ChatGPT", cursor: "Cursor" };
+  for (const [key, label] of Object.entries(labels)) {
+    const card = document.createElement("article");
+    card.className = "card";
+    const count = data.counts?.[key] || 0;
+    card.innerHTML = `<h3>${label}</h3><p>${count} gesprekken gevonden.</p>`;
+    box.appendChild(card);
+  }
+}
+
+document.getElementById("import-run").addEventListener("click", async () => {
+  const msg = document.getElementById("import-msg");
+  msg.textContent = "Bezig met importeren…";
+  const data = await api("/api/import", { method: "POST", body: JSON.stringify({}) });
+  msg.textContent = `${data.imported} gesprekken geïmporteerd.`;
+  await refreshChats();
 });
 
 async function boot() {

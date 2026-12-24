@@ -21,6 +21,7 @@ def _default() -> dict[str, Any]:
         "pin_hash": "",
         "accounts": [],
         "use_cli": {"claude": True, "codex": True, "cursor": True},
+        "workspace": "",
     }
 
 
@@ -59,6 +60,7 @@ def public_settings() -> dict[str, Any]:
         "lan_enabled": bool(data["lan_enabled"]),
         "pin_set": bool(data.get("pin_hash")),
         "use_cli": data["use_cli"],
+        "workspace": data.get("workspace") or "",
         "accounts": [_public_account(a) for a in data["accounts"] if isinstance(a, dict)],
     }
 
@@ -77,6 +79,8 @@ def _public_account(account: dict[str, Any]) -> dict[str, Any]:
 
 def update_settings(payload: dict[str, Any]) -> dict[str, Any]:
     data = load()
+    if "workspace" in payload:
+        data["workspace"] = str(payload.get("workspace") or "").strip()
     if "lmstudio_url" in payload:
         data["lmstudio_url"] = str(payload.get("lmstudio_url") or "").rstrip("/")
     if "quality_review" in payload:

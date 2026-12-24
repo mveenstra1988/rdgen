@@ -28,7 +28,7 @@ def _score(model: dict[str, Any], intent: Intent) -> int:
         if any(tag in name for tag in ("opus", "sonnet", "astra", "sol", "codex")):
             score += 12
         if local:
-            score -= 6
+            score += 8 if model.get("role") == "code" else -6
     elif intent.kind == "write":
         if provider in {"anthropic", "claude_cli"}:
             score += 30
@@ -54,7 +54,7 @@ def _score(model: dict[str, Any], intent: Intent) -> int:
         if provider in {"openai", "codex_cli"}:
             score += 14
         if local:
-            score += 8
+            score += 14 if model.get("role") == "chat" else 8
     if intent.hard and local and intent.kind != "simple":
         score -= 10
     return score

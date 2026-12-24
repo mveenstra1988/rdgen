@@ -1,0 +1,50 @@
+#!/bin/bash
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$HERE/../Resources/lokaal-auto"
+if [[ ! -d "$ROOT/app" ]]; then
+  ROOT="$(cd "$HERE/../../../.." && pwd)"
+fi
+cd "$ROOT"
+
+PORT="${LOKAAL_AUTO_PORT:-8788}"
+LOG_DIR="${HOME}/Library/Logs/Lokaal Auto"
+mkdir -p "$LOG_DIR"
+
+if [[ ! -x .venv/bin/python ]]; then
+  python3 -m venv .venv
+  .venv/bin/pip install -q -r requirements.txt
+fi
+
+cleanup() {
+  if [[ -n "${SERVER_PID:-}" ]]; then
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT INT TERM
+
+.venv/bin/python -m app >>"$LOG_DIR/server.log" 2>&1 &
+SERVER_PID=$!
+
+for _ in $(seq 1 40); do
+  if curl -fsS "http://127.0.0.1:${PORT}/api/health" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.25
+done
+
+URL="http://127.0.0.1:${PORT}"
+if [[ -d "/Applications/Google Chrome.app" ]]; then
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --app="$URL" --user-data-dir="$HOME/Library/Application Support/Lokaal Auto/chrome" >/dev/null 2>&1 &
+  WINDOW_PID=$!
+  wait "$WINDOW_PID" || true
+elif [[ -d "/Applications/Microsoft Edge.app" ]]; then
+  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge" --app="$URL" >/dev/null 2>&1 &
+  WINDOW_PID=$!
+  wait "$WINDOW_PID" || true
+else
+  open "$URL"
+  osascript -e 'display dialog "Lokaal Auto draait. Klik op Stop om de app en de lokale modellen te sluiten." buttons {"Stop"} default button 1' >/dev/null || true
+fi

@@ -155,6 +155,8 @@ async def catalog(force: bool = False) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     ok, local_ids, _detail = await lmstudio_models(cfg.get("lmstudio_url") or "")
     if ok:
+        from app.recommend import role_for_model
+
         for mid in local_ids:
             items.append(
                 {
@@ -163,6 +165,7 @@ async def catalog(force: bool = False) -> list[dict[str, Any]]:
                     "model": mid,
                     "label": mid,
                     "local": True,
+                    "role": role_for_model(mid),
                     "account_id": "lmstudio",
                 }
             )
