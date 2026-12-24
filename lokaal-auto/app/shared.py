@@ -7,7 +7,7 @@ from typing import Any
 from app.paths import home
 from app import store
 
-LIMIT = 12000
+LIMIT = 24000
 
 
 def _path():
@@ -24,13 +24,15 @@ def text() -> str:
 def remember_turn(chat: dict[str, Any], question: str, answer: str) -> None:
     if chat.get("customer") or chat.get("incognito"):
         return
+    if chat.get("role") in {"leider", "sub"}:
+        return
     title = str(chat.get("title") or "Gesprek")[:60]
     project = str(chat.get("project_id") or "")
     line = (
         f"- [{title}]"
         + (f" project {project}" if project else "")
-        + f" vraag: {' '.join(question.split())[:180]}"
-        + f" | uitkomst: {' '.join(answer.split())[:220]}\n"
+        + f" vraag: {' '.join(question.split())[:400]}"
+        + f" | uitkomst: {' '.join(answer.split())[:700]}\n"
     )
     path = _path()
     previous = path.read_text(encoding="utf-8") if path.is_file() else ""
@@ -43,7 +45,7 @@ def session_block(chat: dict[str, Any]) -> str:
     parts = []
     shared = text().strip()
     if shared:
-        parts.append("Wat andere gesprekken al deden:\n" + shared[-4000:])
+        parts.append("Wat andere gesprekken al deden:\n" + shared[-8000:])
     project_id = str(chat.get("project_id") or "")
     if project_id:
         notes = []
@@ -56,10 +58,16 @@ def session_block(chat: dict[str, Any]) -> str:
             last = ""
             for msg in reversed(other.get("messages") or []):
                 if msg.get("role") == "assistant" and msg.get("content"):
-                    last = " ".join(str(msg.get("content")).split())[:220]
+                    last = " ".join(str(msg.get("content")).split())[:500]
                     break
-            notes.append(f"- {other.get('title')}: {last or 'nog geen antwoord'}")
-            if len(notes) >= 8:
+            role = str(other.get("role") or "")
+            label = str(other.get("title") or "Gesprek")
+            if role == "leider":
+                label = "Leider: " + label
+            elif role == "sub":
+                label = "Sub-agent: " + label
+            notes.append(f"- {label}: {last or 'nog geen antwoord'}")
+            if len(notes) >= 12:
                 break
         if notes:
             parts.append("Stand van dit project:\n" + "\n".join(notes))

@@ -423,7 +423,8 @@ async def answer_turn(
         store.save_chat(chat)
         from app.shared import remember_turn
 
-        remember_turn(chat, text, draft)
+        if chat.get("role") not in {"leider", "sub"}:
+            remember_turn(chat, text, draft)
         companion_id = str(chat.get("companion") or "")
         if companion_id and not customer and not chat.get("incognito"):
             from app.companions import remember as companion_remember

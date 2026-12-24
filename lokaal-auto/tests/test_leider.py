@@ -61,8 +61,17 @@ def test_project_leader_runs_sub_agents(tmp_path, monkeypatch):
     saved = client.get("/api/projects").json()["projects"]
     current = next(item for item in saved if item["id"] == project["id"])
     assert current["leader_chat_id"]
-    assert current["status"] in {"klaar", "open"}
+    assert current["status"] == "klaar"
+    assert "KLAAR" in res.text
     chats = client.get("/api/chats", params={"project": project["id"]}).json()["chats"]
-    titles = " ".join(item["title"] for item in chats)
-    assert "Leider" in titles
-    assert "Bouwen" in titles or "Controleren" in titles
+    titles = [item["title"] for item in chats]
+    assert any(title.startswith("Leider") for title in titles)
+    assert sum(1 for title in titles if title.startswith("Bouwen")) == 1
+    assert sum(1 for title in titles if title.startswith("Controleren")) == 1
+    leader = next(item for item in chats if item["title"].startswith("Leider"))
+    detail = client.get(f"/api/chats/{leader['id']}").json()
+    blob = " ".join(str(msg.get("content") or "") for msg in detail.get("messages") or [])
+    assert "Opdracht aan Bouwen" in blob
+    shared = (tmp_path / "gedeeld.md").read_text(encoding="utf-8")
+    assert "KLAAR" in shared
+    assert "Je bent de leider van dit project" not in shared

@@ -44,7 +44,21 @@ def make_handler(name: str, model: str, fail_keys: set[str] | None = None):
             for msg in body.get("messages") or []:
                 if msg.get("role") == "user":
                     asked = msg.get("content") or ""
-            text = f"{name} antwoordt met {model}: {asked[:80]}"
+            if "Rond het project nu zelf af" in asked:
+                text = "KLAAR. Het project is afgerond."
+            elif "Je bent de leider van dit project" in asked:
+                text = (
+                    "OPDRACHT Bouwen: Werk het doel uit in de werkmap.\n"
+                    "OPDRACHT Controleren: Controleer of het doel gehaald is."
+                )
+            elif "Dit zijn de meldingen van de sub-agents" in asked:
+                text = (
+                    "Nog niet klaar.\n"
+                    "OPDRACHT Bouwen: Werk het openstaande deel af.\n"
+                    "OPDRACHT Controleren: Controleer opnieuw."
+                )
+            else:
+                text = f"{name} antwoordt met {model}: {asked[:80]}"
             if body.get("stream"):
                 chunk = {"choices": [{"delta": {"content": text}}]}
                 data = f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n".encode()
