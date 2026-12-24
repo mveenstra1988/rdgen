@@ -4,6 +4,7 @@ const state = {
   attachments: [],
   task: null,
   pending: null,
+  talking: false,
 };
 
 const els = {
@@ -361,8 +362,10 @@ async function sendQuestion(text, attachments, task) {
       els.thread.scrollTop = els.thread.scrollHeight;
     }
     await refreshChats();
+    return answer;
   } catch (e) {
     bubble.textContent = e.message;
+    return "";
   } finally {
     state.busy = false;
     els.input.focus();
@@ -426,10 +429,134 @@ els.input.addEventListener("keydown", (event) => {
   }
 });
 
+async function openEditorFile(name) {
+  const file = await api("/api/file?path=" + encodeURIComponent(name));
+  document.getElementById("editor-path").textContent = file.path;
+  document.getElementById("editor-body").value = file.content;
+  document.getElementById("editor-msg").textContent = "";
+}
+
+let editorLoad = 0;
+
+async function loadEditor() {
+  const ticket = ++editorLoad;
+  const box = document.getElementById("editor-files");
+  const data = await api("/api/files");
+  if (ticket !== editorLoad) return;
+  box.innerHTML = "";
+  const query = (document.getElementById("editor-zoek").value || "").toLowerCase();
+  const files = (data.files || []).filter((name) => name.toLowerCase().includes(query));
+  if (!files.length) {
+    box.textContent = "Kies eerst een werkmap, of maak een nieuw bestand.";
+    return;
+  }
+  for (const name of files) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ghost";
+    btn.textContent = name;
+    btn.addEventListener("click", () => openEditorFile(name));
+    box.appendChild(btn);
+  }
+}
+
+document.getElementById("editor-zoek").addEventListener("input", () => loadEditor());
+
+document.getElementById("editor-create").addEventListener("click", async () => {
+  const name = document.getElementById("editor-new").value.trim();
+  const msg = document.getElementById("editor-msg");
+  if (!name) {
+    msg.textContent = "Geef een bestandsnaam.";
+    return;
+  }
+  try {
+    await api("/api/file", { method: "POST", body: JSON.stringify({ path: name, content: "" }) });
+    await loadEditor();
+    await openEditorFile(name);
+    msg.textContent = "Nieuw bestand.";
+  } catch (e) {
+    msg.textContent = e.message;
+  }
+});
+
+document.getElementById("editor-save").addEventListener("click", async () => {
+  const path = document.getElementById("editor-path").textContent;
+  const msg = document.getElementById("editor-msg");
+  try {
+    await api("/api/file", {
+      method: "POST",
+      body: JSON.stringify({ path, content: document.getElementById("editor-body").value }),
+    });
+    msg.textContent = "Bewaard.";
+  } catch (e) {
+    msg.textContent = e.message;
+  }
+});
+
+document.getElementById("make-image").addEventListener("click", async () => {
+  const prompt = els.input.value.trim() || "beeld";
+  const note = document.getElementById("image-note");
+  note.textContent = "Beeld maken…";
+  try {
+    const data = await api("/api/image", { method: "POST", body: JSON.stringify({ prompt }) });
+    const img = document.getElementById("made-image");
+    img.hidden = false;
+    img.src = data.url + "?t=" + Date.now();
+    img.alt = data.prompt;
+    note.textContent = data.source === "lokaal"
+      ? (data.detail || "Lokaal schetsbeeld.")
+      : ("Beeld via " + data.source + ".");
+  } catch (e) {
+    note.textContent = e.message;
+  }
+});
+
+document.getElementById("talk").addEventListener("click", () => {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) {
+    document.getElementById("attach-list").textContent = "Gesprek werkt in deze browser niet.";
+    return;
+  }
+  state.talking = !state.talking;
+  document.getElementById("talk").textContent = state.talking ? "Stop gesprek" : "Gesprek";
+  if (!state.talking) {
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    return;
+  }
+  document.getElementById("attach-list").textContent = "Gesprek luistert. De stem is de stem van deze computer.";
+  listenOnce();
+});
+
+function listenOnce() {
+  if (!state.talking) return;
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const rec = new Speech();
+  rec.lang = "nl-NL";
+  rec.onresult = async (event) => {
+    const text = event.results[0][0].transcript;
+    els.input.value = "";
+    const answer = await sendQuestion(text, [], null);
+    if (!state.talking) return;
+    if (answer && window.speechSynthesis) {
+      const utter = new SpeechSynthesisUtterance(answer);
+      utter.lang = "nl-NL";
+      utter.onend = () => listenOnce();
+      window.speechSynthesis.speak(utter);
+    } else {
+      listenOnce();
+    }
+  };
+  rec.onerror = () => {
+    if (!state.talking) return;
+    listenOnce();
+  };
+  rec.start();
+}
+
 function showView(name) {
   for (const view of document.querySelectorAll(".view")) view.hidden = view.id !== `view-${name}`;
   for (const btn of document.querySelectorAll(".modes button")) btn.classList.toggle("active", btn.dataset.view === name);
-  const titles = { chat: "Chat", models: "Modellen", bots: "Bots", import: "Importeren", skills: "Skills" };
+  const titles = { chat: "Chat", models: "Modellen", bots: "Bots", import: "Importeren", skills: "Skills", editor: "Editor" };
   els.title.textContent = titles[name] || "Chat";
   document.getElementById("model-wrap").hidden = name !== "chat";
   document.getElementById("new-chat").hidden = name !== "chat";
@@ -437,6 +564,7 @@ function showView(name) {
   if (name === "bots") loadBots();
   if (name === "import") loadImport();
   if (name === "skills") loadSkills();
+  if (name === "editor") loadEditor();
   els.rail.classList.remove("open");
 }
 

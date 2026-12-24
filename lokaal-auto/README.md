@@ -33,6 +33,14 @@ Skills overnemen doe je op het tabblad Skills. De chat gebruikt daarna per vraag
 
 De chat neemt tekst, pdf en afbeeldingen mee, kan zoeken, spreken en iets onthouden. Modus Chat, Plan of Agent bepaalt of Claude, ChatGPT, Cursor en Gemini alleen antwoorden of ook in de werkmap werken. Vaste instructies staan bij Instellingen.
 
+**Beeld maken** gebruikt eerst het Gemini-abonnement via `agy`, daarna het ChatGPT-abonnement via `codex`. Staat geen van die twee klaar, dan maakt de app een lokaal schetsbeeld en zegt dat erbij.
+
+**Gesprek** luistert, stuurt de vraag, en leest het antwoord voor met de stem van deze computer. De eigen stem van ChatGPT of Gemini zit in die producten zelf en komt niet uit hun abonnementsprogramma.
+
+De **Editor** opent en bewaart bestanden in de werkmap. De volledige Cursor-app blijft Cursor.
+
+Deze app bedient niet de Chrome waarin jij al bent ingelogd.
+
 ## Starten
 
 ```bash

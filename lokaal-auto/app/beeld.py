@@ -1,0 +1,215 @@
+"""Beeld maken via het abonnement, anders een lokaal schetsbeeld."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import tempfile
+import textwrap
+import time
+import uuid
+from pathlib import Path
+
+from app.paths import home
+from app.privacy import prepare
+
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def _clean_prompt(prompt: str) -> str:
+    cleaned, _report = prepare([{"role": "user", "content": prompt or "beeld"}])
+    return (cleaned[0]["content"] or "beeld")[:800]
+
+
+def _images_dir() -> Path:
+    folder = home() / "images"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def _store(source: Path, prompt: str, source_name: str) -> dict[str, str]:
+    suffix = source.suffix.lower() if source.suffix.lower() in IMAGE_SUFFIXES else ".png"
+    name = uuid.uuid4().hex[:10] + suffix
+    target = _images_dir() / name
+    shutil.copyfile(source, target)
+    return {
+        "name": name,
+        "path": str(target),
+        "url": f"/api/images/{name}",
+        "prompt": prompt,
+        "source": source_name,
+    }
+
+
+def local_sketch(prompt: str) -> dict[str, str]:
+    from PIL import Image, ImageDraw, ImageFont
+
+    text = prompt[:240] or "beeld"
+    path = _images_dir() / (uuid.uuid4().hex[:10] + ".png")
+    image = Image.new("RGB", (960, 540), (12, 18, 28))
+    draw = ImageDraw.Draw(image)
+    font_path = next(
+        (
+            candidate
+            for candidate in (
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+                "/System/Library/Fonts/Supplemental/Arial.ttf",
+                "/Library/Fonts/Arial.ttf",
+            )
+            if Path(candidate).is_file()
+        ),
+        "",
+    )
+    title = ImageFont.truetype(font_path, 28) if font_path else ImageFont.load_default()
+    body = ImageFont.truetype(font_path, 26) if font_path else ImageFont.load_default()
+    small = ImageFont.truetype(font_path, 20) if font_path else ImageFont.load_default()
+    draw.rectangle((36, 36, 924, 504), outline=(142, 224, 200), width=3)
+    draw.text((64, 64), "Lokaal Auto", fill=(142, 224, 200), font=title)
+    draw.text((64, 112), "Schetsbeeld, geen abonnementsbeeld", fill=(183, 194, 208), font=small)
+    y = 180
+    for line in textwrap.wrap(text, width=36)[:7]:
+        draw.text((64, y), line, fill=(244, 247, 251), font=body)
+        y += 40
+    image.save(path)
+    return {
+        "name": path.name,
+        "path": str(path),
+        "url": f"/api/images/{path.name}",
+        "prompt": text,
+        "source": "lokaal",
+    }
+
+
+def _newest_image(roots: list[Path], since: float) -> Path | None:
+    found: list[Path] = []
+    for root in roots:
+        if not root.exists():
+            continue
+        for path in root.rglob("*"):
+            if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES and path.stat().st_mtime >= since - 1:
+                found.append(path)
+    if not found:
+        return None
+    found.sort(key=lambda item: item.stat().st_mtime, reverse=True)
+    return found[0]
+
+
+def _paths_in_text(text: str, since: float) -> Path | None:
+    found: list[Path] = []
+    for raw in text.replace('"', " ").replace("'", " ").split():
+        path = Path(raw)
+        if path.suffix.lower() in IMAGE_SUFFIXES and path.is_file() and path.stat().st_mtime >= since - 1:
+            found.append(path)
+    if not found:
+        return None
+    found.sort(key=lambda item: item.stat().st_mtime, reverse=True)
+    return found[0]
+
+
+async def _run(argv: list[str], cwd: Path, env: dict[str, str], timeout: int) -> str:
+    proc = await asyncio.create_subprocess_exec(
+        *argv,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        cwd=str(cwd),
+        env=env,
+    )
+    try:
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except TimeoutError as exc:
+        proc.kill()
+        raise RuntimeError("Beeld maken duurde te lang.") from exc
+    text = (stdout.decode("utf-8", "replace") + "\n" + stderr.decode("utf-8", "replace")).strip()
+    if proc.returncode != 0 and not text:
+        raise RuntimeError("Beeld maken is mislukt.")
+    return text
+
+
+async def _from_agy(prompt: str, work: Path) -> Path | None:
+    binary = shutil.which("agy")
+    if not binary:
+        return None
+    started = time.time()
+    env = os.environ.copy()
+    output = await _run(
+        [
+            binary,
+            "-p",
+            "Maak een beeld bij deze beschrijving. Schrijf geen uitleg, alleen het beeld. " + prompt,
+            "--mode",
+            "accept-edits",
+            "--output-format",
+            "json",
+            "--print-timeout",
+            "4m",
+        ],
+        work,
+        env,
+        260,
+    )
+    conversation = ""
+    try:
+        payload = json.loads(output.splitlines()[-1])
+        conversation = str(payload.get("conversation_id") or "")
+        output = str(payload.get("response") or output)
+    except json.JSONDecodeError:
+        pass
+    roots = [work]
+    brain = Path.home() / ".gemini" / "antigravity-cli" / "brain"
+    if conversation:
+        roots.append(brain / conversation)
+    roots.append(brain)
+    return _paths_in_text(output, started) or _newest_image(roots, started)
+
+
+async def _from_codex(prompt: str, work: Path) -> Path | None:
+    binary = shutil.which("codex")
+    if not binary:
+        return None
+    started = time.time()
+    env = os.environ.copy()
+    codex_home = Path(env.get("CODEX_HOME") or (Path.home() / ".codex"))
+    output = await _run(
+        [
+            binary,
+            "exec",
+            "--ephemeral",
+            "--sandbox",
+            "workspace-write",
+            "--enable",
+            "image_generation",
+            "-C",
+            str(work),
+            "$imagegen Maak een beeld en bewaar het als beeld.png in de huidige map. " + prompt,
+        ],
+        work,
+        env,
+        360,
+    )
+    return _paths_in_text(output, started) or _newest_image([work, codex_home / "generated_images"], started)
+
+
+async def make_image(prompt: str) -> dict[str, str]:
+    text = _clean_prompt(prompt)
+    work = Path(tempfile.mkdtemp(prefix="lokaal-beeld-"))
+    errors: list[str] = []
+    for name, runner in (("gemini", _from_agy), ("chatgpt", _from_codex)):
+        try:
+            found = await runner(text, work)
+        except Exception as exc:
+            errors.append(str(exc))
+            continue
+        if found:
+            saved = _store(found, text, name)
+            shutil.rmtree(work, ignore_errors=True)
+            return saved
+    shutil.rmtree(work, ignore_errors=True)
+    sketch = local_sketch(text)
+    if errors:
+        sketch["detail"] = "Abonnement gaf geen beeld. " + errors[0][:180]
+    else:
+        sketch["detail"] = "Geen beeld-abonnement gevonden. Dit is een lokaal schetsbeeld."
+    return sketch

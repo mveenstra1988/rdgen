@@ -36,6 +36,15 @@ class AttachmentIn(BaseModel):
     text: str = ""
 
 
+class ImageIn(BaseModel):
+    prompt: str = Field(min_length=1)
+
+
+class FileIn(BaseModel):
+    path: str
+    content: str = ""
+
+
 class ChatIn(BaseModel):
     text: str = Field(min_length=1)
     model: str | None = "auto"
@@ -384,6 +393,62 @@ async def upload_file(file: UploadFile = File(...)):
     if len(data) > 8_000_000:
         raise HTTPException(400, "Bestand is groter dan 8 MB.")
     return save_upload(file.filename or "bestand", data)
+
+
+@app.post("/api/image")
+async def create_image(body: ImageIn):
+    from app.beeld import make_image
+
+    try:
+        return await make_image(body.prompt)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/images/{name}")
+async def read_image(name: str):
+    from app.paths import home
+
+    path = home() / "images" / Path(name).name
+    if not path.is_file():
+        raise HTTPException(404, "Beeld niet gevonden.")
+    return FileResponse(path)
+
+
+def _workspace() -> Path:
+    from app.tools import workspace_root
+
+    raw = (settings_mod.load().get("workspace") or "").strip()
+    try:
+        return workspace_root(raw)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/file")
+async def read_workspace_file(path: str):
+    from app.tools import _inside
+
+    try:
+        target = _inside(_workspace(), path)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not target.is_file():
+        raise HTTPException(404, "Bestand niet gevonden.")
+    return {"path": path, "content": target.read_text(encoding="utf-8", errors="replace")[:200000]}
+
+
+@app.post("/api/file")
+async def write_workspace_file(body: FileIn):
+    from app.tools import _inside
+
+    try:
+        target = _inside(_workspace(), body.path)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(body.content, encoding="utf-8")
+    return {"ok": True, "path": body.path}
 
 
 @app.get("/api/files")

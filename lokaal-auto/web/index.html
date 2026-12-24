@@ -33,6 +33,7 @@
         <button type="button" data-view="bots">Bots</button>
         <button type="button" data-view="import">Importeren</button>
         <button type="button" data-view="skills">Skills</button>
+        <button type="button" data-view="editor">Editor</button>
       </nav>
       <button id="new-chat" class="primary" type="button">Nieuwe chat</button>
       <nav id="chat-list" class="chat-list" aria-label="Chats"></nav>
@@ -76,7 +77,11 @@
           <button id="task-offerte" class="ghost" type="button">Offerte</button>
           <button id="task-handover" class="ghost" type="button">Overdracht</button>
           <button id="speak-answer" class="ghost" type="button">Voorlezen</button>
+          <button id="make-image" class="ghost" type="button">Beeld maken</button>
+          <button id="talk" class="ghost" type="button">Gesprek</button>
         </div>
+        <p id="image-note" class="hint"></p>
+        <img id="made-image" alt="" hidden>
         <div id="preview" class="card" hidden>
           <h3>Dit gaat naar de AI</h3>
           <pre id="preview-body" class="output"></pre>
@@ -146,6 +151,27 @@
         <div class="cards" id="import-cards"></div>
         <button id="import-run" class="primary" type="button">Alles importeren</button>
         <p id="import-msg" class="hint"></p>
+      </section>
+
+      <section id="view-editor" class="view panel" hidden>
+        <div class="hero">
+          <h2>Editor</h2>
+          <p>Open, maak en bewaar bestanden in de werkmap. De Cursor-app zelf blijft een apart programma.</p>
+        </div>
+        <div class="row">
+          <input id="editor-zoek" placeholder="Zoek een bestand">
+          <input id="editor-new" placeholder="nieuw-bestand.txt">
+          <button id="editor-create" class="ghost" type="button">Nieuw bestand</button>
+        </div>
+        <div class="editor-grid">
+          <div id="editor-files" class="card"></div>
+          <div class="card">
+            <p id="editor-path" class="hint">Kies een bestand.</p>
+            <textarea id="editor-body" rows="18"></textarea>
+            <button id="editor-save" class="primary" type="button">Bewaren</button>
+            <p id="editor-msg" class="hint"></p>
+          </div>
+        </div>
       </section>
 
       <section id="view-skills" class="view panel" hidden>
