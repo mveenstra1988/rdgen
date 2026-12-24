@@ -21,7 +21,7 @@ def _default() -> dict[str, Any]:
         "pin_hash": "",
         "accounts": [],
         "subscriptions": [],
-        "use_cli": {"claude": True, "codex": True, "cursor": True, "gemini": True},
+        "use_cli": {"claude": True, "codex": True, "cursor": True, "gemini": True, "grok": True},
         "workspace": "",
         "instructions": "",
         "custom_style": "",
@@ -45,7 +45,7 @@ def load() -> dict[str, Any]:
                 data["subscriptions"] = []
             if not isinstance(data.get("use_cli"), dict):
                 data["use_cli"] = _default()["use_cli"]
-            for name in ("claude", "codex", "cursor", "gemini"):
+            for name in ("claude", "codex", "cursor", "gemini", "grok"):
                 data["use_cli"].setdefault(name, True)
     return data
 
@@ -81,6 +81,7 @@ SUBSCRIPTION_ENV = {
     "codex": "CODEX_HOME",
     "gemini": "GEMINI_CLI_HOME",
     "cursor": "CURSOR_CONFIG_DIR",
+    "grok": "GROK_HOME",
 }
 
 
@@ -88,8 +89,8 @@ def _public_subscription(item: dict[str, Any]) -> dict[str, Any]:
     provider = str(item.get("provider") or "")
     folder = str(item.get("config_dir") or "")
     env_name = SUBSCRIPTION_ENV.get(provider, "")
-    binary = {"claude": "claude", "codex": "codex", "gemini": "gemini", "cursor": "agent"}.get(provider, "")
-    login = f"{env_name}={folder} {binary} login" if provider in {"codex", "cursor"} else f"{env_name}={folder} {binary} auth login"
+    binary = {"claude": "claude", "codex": "codex", "gemini": "gemini", "cursor": "agent", "grok": "grok"}.get(provider, "")
+    login = f"{env_name}={folder} {binary} login" if provider in {"codex", "cursor", "grok"} else f"{env_name}={folder} {binary} auth login"
     if provider == "gemini":
         login = f"{env_name}={folder} gemini"
     return {
@@ -159,7 +160,7 @@ def update_settings(payload: dict[str, Any]) -> dict[str, Any]:
     if "quality_review" in payload:
         data["quality_review"] = bool(payload.get("quality_review"))
     if "use_cli" in payload and isinstance(payload["use_cli"], dict):
-        for name in ("claude", "codex", "cursor", "gemini"):
+        for name in ("claude", "codex", "cursor", "gemini", "grok"):
             if name in payload["use_cli"]:
                 data["use_cli"][name] = bool(payload["use_cli"][name])
     if "lan_enabled" in payload:

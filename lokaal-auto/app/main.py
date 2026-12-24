@@ -77,6 +77,11 @@ class ChatIn(BaseModel):
     style: str | None = None
     study: bool = False
     replay: bool = False
+    deepsearch: bool = False
+    together: bool = False
+    live_search: bool = False
+    tone: str | None = None
+    companion: str | None = None
 
 
 class ChatCreateIn(BaseModel):
@@ -357,6 +362,11 @@ async def send_message(chat_id: str, body: ChatIn):
                 body.style,
                 body.study,
                 body.replay,
+                body.deepsearch,
+                body.together,
+                body.live_search,
+                body.tone,
+                body.companion,
             ):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception as exc:
@@ -569,6 +579,46 @@ async def upload_file(file: UploadFile = File(...)):
     if len(data) > 8_000_000:
         raise HTTPException(400, "Bestand is groter dan 8 MB.")
     return save_upload(file.filename or "bestand", data)
+
+
+@app.post("/api/video")
+async def create_video(body: ImageIn):
+    from app.beeld import make_video
+
+    try:
+        return await make_video(body.prompt)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/videos/{name}")
+async def read_video(name: str):
+    from app.paths import home
+
+    path = home() / "videos" / Path(name).name
+    if not path.is_file():
+        raise HTTPException(404, "Filmpje niet gevonden.")
+    return FileResponse(path)
+
+
+@app.get("/api/companions")
+async def get_companions():
+    from app.companions import list_companions
+
+    return {"companions": list_companions()}
+
+
+class SkillSaveIn(BaseModel):
+    name: str = Field(min_length=1)
+    body: str = Field(min_length=1)
+
+
+@app.post("/api/skills/save")
+async def save_skill(body: SkillSaveIn):
+    try:
+        return skills.save_local(body.name, body.body)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.post("/api/image")

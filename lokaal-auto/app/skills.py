@@ -294,6 +294,31 @@ def public(data: dict[str, Any] | None = None) -> dict[str, Any]:
     }
 
 
+def save_local(name: str, body: str) -> dict[str, Any]:
+    name = (name or "").strip()[:80]
+    body = (body or "").strip()[:4000]
+    if not name or not body:
+        raise ValueError("Geef de skill een naam en een tekst.")
+    data = ensure_bundled()
+    skill_id = "local-" + hashlib.sha1(name.encode("utf-8")).hexdigest()[:10]
+    item = {
+        "id": skill_id,
+        "name": name,
+        "description": body[:180],
+        "body": body,
+        "source": "lokaal",
+        "kind": "skill",
+        "enabled": True,
+        "category": "",
+        "stars": 0,
+        "repo": "",
+    }
+    data["skills"] = [existing for existing in data.get("skills") or [] if existing.get("id") != skill_id]
+    data["skills"].append(item)
+    _store().write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return public(data)
+
+
 def set_enabled(skill_id: str, enabled: bool) -> dict[str, Any]:
     data = ensure_bundled()
     for group in ("skills", "routers"):

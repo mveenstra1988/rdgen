@@ -22,6 +22,7 @@ De eerste keer heeft de app de lokale modelruntime van LM Studio nodig. Daarna d
 - Claude, via Claude Code als die al is ingelogd
 - ChatGPT, via Codex als die al is ingelogd met ChatGPT
 - Cursor, via de Cursor CLI als die al is ingelogd
+- Grok, via het officiële `grok`-programma als dat al is ingelogd met `grok login`
 - Een Gemini-abonnement, via de officiële Antigravity CLI (`agy`) als die al is ingelogd
 - Skills, regels en routers uit Claude, Cursor en de gekozen werkmap
 - Meerdere abonnementen van Claude, ChatGPT, Cursor of de Gemini CLI. Elk extra abonnement krijgt een eigen map. Jij logt zelf in met het getoonde commando. Antigravity houdt één login per computer. Bij een limiet neemt het volgende abonnement het over.
@@ -36,6 +37,8 @@ De chat neemt tekst, pdf, Word, Excel, PowerPoint en afbeeldingen mee, kan zoeke
 De chat heeft ook de werkfuncties van Claude en Claude Code: projecten met eigen instructies, stijlen, onderzoek met bronnen, nadenken, gesprekken zoeken, een gesprek zonder geschiedenis, geheugen bekijken en aanpassen, en een resultaat kopiëren of bewaren. Typ `/` voor de commando's, zoals `/plan`, `/compact`, `/init`, `/memory`, `/resume` en `/permissions`. `CLAUDE.md` in de werkmap gaat mee in het gesprek. Dit zijn functies in Lokaal Auto. De Claude-app en Claude Code zelf blijven hun eigen programma. Login blijft via het officiële `claude`-programma. Er worden geen sleutels gebruikt. Chrome waarin je al bent ingelogd, wordt niet bediend.
 
 De chat heeft ook de werkfuncties van ChatGPT en Codex: studiemodus, een antwoord opnieuw maken, een vraag bewerken, goed of niet goed, gesprek archiveren, een tijdelijk gesprek bewaren, geplande taken, een bibliotheek van bijlagen en beelden, en projectgeheugen dat alleen in dat project blijft. `/init` maakt ook `AGENTS.md`. Codex-commando's zoals `/fork`, `/mention`, `/cd`, `/goal`, `/approve` en `/permissions alleen-lezen` werken in dezelfde chat. De ChatGPT-app, de eigen ChatGPT-stem, en Codex zelf blijven hun eigen programma. Het verbruik van het ChatGPT-abonnement staat in dat programma.
+
+De chat heeft ook de werkfuncties van Grok en Grok Bot: zoeken, DeepSearch met bronnen van internet en X, samen laten antwoorden, een directe of luchtige toon, een lokale metgezel met eigen geheugen, een kort filmpje van een beeld, een vraag bewaren als skill, en voorlezen stoppen. Grok zelf, Grok Imagine, de Grok-stem en de cloudcomputer van Grok Bot blijven bij die producten. Een extra Grok-abonnement krijgt een eigen map. Log in met `GROK_HOME=... grok login`. De app leest die login niet uit.
 
 **Beeld maken** gebruikt eerst het Gemini-abonnement via `agy`, daarna het ChatGPT-abonnement via `codex`. Staat geen van die twee klaar, dan maakt de app een lokaal schetsbeeld en zegt dat erbij.
 

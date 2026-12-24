@@ -198,7 +198,7 @@ async function refreshStatus() {
   const bits = [];
   bits.push(data.lmstudio.online ? `LM Studio: ${data.lmstudio.models.length} model` : "LM Studio uit");
   const cli = data.cli || {};
-  for (const name of ["claude", "codex", "cursor"]) {
+  for (const name of ["claude", "codex", "cursor", "grok"]) {
     if (cli[name]?.available) bits.push(name === "codex" ? "ChatGPT aan" : `${name} aan`);
   }
   els.status.textContent = bits.join(" · ");
@@ -216,7 +216,7 @@ async function refreshStatus() {
 
 function fillSettings(status) {
   const cli = status.cli || {};
-  document.getElementById("cli-state").textContent = ["claude", "codex", "cursor", "gemini", "antigravity"]
+  document.getElementById("cli-state").textContent = ["claude", "codex", "cursor", "gemini", "antigravity", "grok"]
     .map((name) => `${name}: ${cli[name]?.detail || "onbekend"}`)
     .join(" · ");
   const subs = document.getElementById("sub-list");
@@ -250,6 +250,7 @@ async function loadSettingsForm() {
   document.getElementById("cli-codex").checked = !!data.use_cli?.codex;
   document.getElementById("cli-cursor").checked = !!data.use_cli?.cursor;
   document.getElementById("cli-gemini").checked = !!data.use_cli?.gemini;
+  document.getElementById("cli-grok").checked = !!data.use_cli?.grok;
   document.getElementById("lan-urls").textContent = (data.lan_urls || []).length
     ? `Open op je telefoon: ${data.lan_urls.join(" of ")}`
     : "Nog geen telefoonadres. Zet telefoontoegang aan en sla op.";
@@ -367,6 +368,7 @@ document.getElementById("save-settings").addEventListener("click", async () => {
           codex: document.getElementById("cli-codex").checked,
           cursor: document.getElementById("cli-cursor").checked,
           gemini: document.getElementById("cli-gemini").checked,
+          grok: document.getElementById("cli-grok").checked,
         },
       }),
     });
@@ -451,6 +453,11 @@ async function sendQuestion(text, attachments, task) {
         thinking: document.getElementById("thinking-on").checked,
         style: document.getElementById("style-pick").value,
         study: document.getElementById("study-on").checked,
+        live_search: document.getElementById("search-on").checked,
+        deepsearch: document.getElementById("deepsearch-on").checked,
+        together: document.getElementById("together-on").checked,
+        tone: document.getElementById("tone-pick").value,
+        companion: document.getElementById("companion-pick").value,
       }),
     });
     if (res.status === 401) {
@@ -555,6 +562,36 @@ for (const [id, task] of [["task-ticket", "ticket"], ["task-storing", "storing"]
     document.getElementById("attach-list").textContent = "Volgende vraag gebruikt: " + task;
   });
 }
+
+document.getElementById("stop-speak").addEventListener("click", () => {
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+});
+
+document.getElementById("make-video").addEventListener("click", async () => {
+  const prompt = els.input.value.trim() || "filmpje";
+  const note = document.getElementById("video-note");
+  note.textContent = "Video maken…";
+  try {
+    const data = await api("/api/video", { method: "POST", body: JSON.stringify({ prompt }) });
+    const video = document.getElementById("made-video");
+    video.hidden = false;
+    video.src = data.url + "?t=" + Date.now();
+    note.textContent = data.note || "Filmpje klaar.";
+    await refreshLibrary();
+  } catch (e) {
+    note.textContent = e.message;
+  }
+});
+
+document.getElementById("save-skill").addEventListener("click", async () => {
+  const bubbles = [...document.querySelectorAll(".msg.user .bubble")];
+  const text = bubbles.length ? bubbles[bubbles.length - 1].textContent : els.input.value.trim();
+  if (!text) return;
+  const name = window.prompt("Naam van de skill", text.slice(0, 40));
+  if (!name) return;
+  await api("/api/skills/save", { method: "POST", body: JSON.stringify({ name, body: text }) });
+  document.getElementById("attach-list").textContent = "Skill bewaard: " + name;
+});
 
 document.getElementById("speak-answer").addEventListener("click", () => {
   const bubbles = [...document.querySelectorAll(".msg.assistant .bubble")];

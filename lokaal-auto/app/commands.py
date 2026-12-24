@@ -80,7 +80,7 @@ def gather_research(question: str) -> str:
     question = (question or "").strip()
     if not question:
         return "Geen onderzoeksvraag."
-    queries = [question, question + " uitleg", question + " bronnen"]
+    queries = [question, question + " uitleg", question + " bronnen", question + " site:x.com"]
     blocks = []
     for query in queries:
         blocks.append(query + "\n" + tools.web_search(query))
@@ -437,6 +437,7 @@ def _doctor() -> str:
         ("Cursor", ["agent", "cursor-agent"]),
         ("Gemini", ["agy", "gemini"]),
         ("LM Studio", ["lms"]),
+        ("Grok", ["grok"]),
     ):
         found = next((name for name in names if shutil.which(name)), "")
         lines.append(f"{label}: {'gevonden als ' + found if found else 'niet gevonden'}")

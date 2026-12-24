@@ -44,14 +44,16 @@ def _score(model: dict[str, Any], intent: Intent) -> int:
     elif intent.kind == "research":
         if any(tag in name for tag in ("opus", "astra", "fable")):
             score += 24
-        if provider in {"anthropic", "openai", "gemini", "claude_cli", "codex_cli", "cursor", "cursor_cli", "gemini_cli", "antigravity_cli"}:
+        if provider in {"anthropic", "openai", "gemini", "claude_cli", "codex_cli", "cursor", "cursor_cli", "gemini_cli", "antigravity_cli", "grok_cli"}:
             score += 16
+        if provider == "grok_cli":
+            score += 8
         if local:
             score -= 4
     else:
         if provider in {"anthropic", "claude_cli"}:
             score += 16
-        if provider in {"openai", "codex_cli", "gemini", "gemini_cli", "antigravity_cli"}:
+        if provider in {"openai", "codex_cli", "gemini", "gemini_cli", "antigravity_cli", "grok_cli"}:
             score += 14
         if local:
             score += 14 if model.get("role") == "chat" else 8

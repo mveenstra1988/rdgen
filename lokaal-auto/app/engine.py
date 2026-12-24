@@ -40,6 +40,16 @@ def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[
     goal = str(chat.get("goal") or "").strip()
     if goal:
         system += "\n\nDoel van dit gesprek:\n" + goal
+    tone = str(chat.get("tone") or "")
+    if tone == "direct":
+        system += "\n\nToon: antwoord direct, zonder omhaal."
+    elif tone == "luchtig":
+        system += "\n\nToon: antwoord luchtig en vriendelijk, zonder flauw te doen."
+    from app.companions import prompt_block as companion_prompt
+
+    companion_text = companion_prompt(str(chat.get("companion") or ""))
+    if companion_text:
+        system += "\n\n" + companion_text
     from app.commands import workspace_notes
     from app.projects import get_project, prompt_block as project_prompt
 
@@ -113,6 +123,11 @@ async def answer_turn(
     style: str | None = None,
     study: bool = False,
     replay: bool = False,
+    deepsearch: bool = False,
+    together: bool = False,
+    live_search: bool = False,
+    tone: str | None = None,
+    companion: str | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     chat = store.get_chat(chat_id)
     if not chat:
@@ -133,6 +148,10 @@ async def answer_turn(
         chat["thinking"] = True
     if study:
         chat["study"] = True
+    if tone in {"gewoon", "direct", "luchtig"}:
+        chat["tone"] = tone
+    if companion is not None:
+        chat["companion"] = companion if companion in {"", "rustig", "direct", "vrolijk"} else ""
     if chat.get("approve_once"):
         allow_changes = True
         chat["approve_once"] = False
@@ -208,10 +227,13 @@ async def answer_turn(
     if notes:
         text = text + "\n\n" + "\n\n".join(notes)
         yield step(f"{len(notes)} bijlage gelezen.")
-    if research:
+    if live_search and not research and not deepsearch:
+        yield step("Zoeken op internet.")
+        text = text + "\n\nZoekresultaten:\n" + tools.web_search(text)
+    if research or deepsearch:
         from app.commands import gather_research
 
-        yield step("Onderzoek zoekt bronnen.")
+        yield step("DeepSearch zoekt bronnen op internet en op X." if deepsearch else "Onderzoek zoekt bronnen.")
         sources = gather_research(text)
         text = text + "\n\nMaak een verslag met bronnen. Gebruik deze zoekresultaten:\n" + sources
         yield step("Bronnen zijn binnen.")
@@ -301,6 +323,29 @@ async def answer_turn(
     if not draft:
         draft = "Geen model gaf antwoord. " + " | ".join(errors[-3:])
         yield step(draft)
+    elif together:
+        notes = [f"{used.get('label')}:\n{draft}"]
+        for choice in chain:
+            if choice.get("id") == used.get("id") or len(notes) >= 3:
+                continue
+            yield step(f"{choice.get('label')} kijkt mee.")
+            try:
+                other = restore(await _collect({**choice, "work_mode": mode}, history), scrambler)
+            except Exception:
+                other = ""
+            if other:
+                notes.append(f"{choice.get('label')}:\n{other}")
+        if len(notes) > 1:
+            yield step("De antwoorden worden samengevoegd.")
+            prompt = "Voeg deze antwoorden samen tot één antwoord. Noem het als ze elkaar tegenspreken.\n\n" + "\n\n".join(notes)
+            if scrambler:
+                prompt = scrambler.scramble(prompt)
+            try:
+                combined = restore(await _collect(used, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]), scrambler)
+                if combined:
+                    draft = combined
+            except Exception:
+                yield step("Samenvoegen lukte niet. Het eerste antwoord bleef staan.")
 
     if workspace or "TOOL " in draft:
         from app.paths import home as app_home
@@ -378,6 +423,11 @@ async def answer_turn(
     if not side:
         chat["messages"].append(message)
         store.save_chat(chat)
+        companion_id = str(chat.get("companion") or "")
+        if companion_id and not customer and not chat.get("incognito"):
+            from app.companions import remember as companion_remember
+
+            companion_remember(companion_id, text[:180])
     from app.audit import write as audit_write
 
     audit_write(

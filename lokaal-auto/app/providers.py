@@ -52,6 +52,7 @@ def cli_status() -> dict[str, Any]:
         "cursor": (["agent", "cursor-agent"], ["status"]),
         "gemini": (["gemini"], None),
         "antigravity": (["agy"], None),
+        "grok": (["grok"], None),
     }
     for name, (bins, status_args) in specs.items():
         binary = _cli_bin(bins)
@@ -198,6 +199,17 @@ async def catalog(force: bool = False) -> list[dict[str, Any]]:
                 "account_id": "codex_cli",
             }
         )
+    if cli.get("grok", {}).get("available"):
+        items.append(
+            {
+                "id": "grok_cli:local:grok",
+                "provider": "grok_cli",
+                "model": "grok",
+                "label": "Grok op deze computer",
+                "local": False,
+                "account_id": "grok_cli",
+            }
+        )
     if cli.get("antigravity", {}).get("available"):
         items.append(
             {
@@ -226,13 +238,14 @@ async def catalog(force: bool = False) -> list[dict[str, Any]]:
         "codex": ("codex_cli", "codex", "codex"),
         "gemini": ("gemini_cli", "auto", "gemini"),
         "cursor": ("cursor_cli", "auto", "cursor"),
+        "grok": ("grok_cli", "grok", "grok"),
     }
     for sub in cfg_subs:
         spec = cli_for_sub.get(str(sub.get("provider") or ""))
         if not spec or not sub.get("config_dir"):
             continue
         provider, model, cli_name = spec
-        binary = {"claude": ["claude"], "codex": ["codex"], "gemini": ["gemini"], "cursor": ["agent", "cursor-agent"]}[cli_name]
+        binary = {"claude": ["claude"], "codex": ["codex"], "gemini": ["gemini"], "cursor": ["agent", "cursor-agent"], "grok": ["grok"]}[cli_name]
         if not _cli_bin(binary):
             continue
         items.append(
@@ -322,7 +335,7 @@ async def stream_model(choice: dict[str, Any], messages: list[dict[str, str]]) -
         return
     if provider in {"openai", "openai_compat", "anthropic", "cursor", "gemini"}:
         raise RuntimeError("Deze app gebruikt alleen abonnementen, geen sleutels.")
-    if provider in {"claude_cli", "codex_cli", "cursor_cli", "gemini_cli", "antigravity_cli"}:
+    if provider in {"claude_cli", "codex_cli", "cursor_cli", "gemini_cli", "antigravity_cli", "grok_cli"}:
         text = await _run_cli_chain(provider, choice, messages)
         yield text
         return
@@ -509,6 +522,7 @@ async def _run_cli_chain(provider: str, choice: dict[str, Any], messages: list[d
         "codex_cli": "codex",
         "gemini_cli": "gemini",
         "cursor_cli": "cursor",
+        "grok_cli": "grok",
     }.get(provider)
     dirs: list[str | None] = []
     if choice.get("config_dir"):
@@ -557,6 +571,8 @@ async def _run_cli(
         env["GEMINI_CLI_HOME"] = config_dir
     if config_dir and provider == "cursor_cli":
         env["CURSOR_CONFIG_DIR"] = config_dir
+    if config_dir and provider == "grok_cli":
+        env["GROK_HOME"] = config_dir
     if provider == "claude_cli":
         binary = _cli_bin(["claude"])
         if not binary:
@@ -597,6 +613,17 @@ async def _run_cli(
         if not binary:
             raise RuntimeError("Gemini CLI niet gevonden.")
         argv = [binary, "-p", prompt]
+    elif provider == "grok_cli":
+        binary = _cli_bin(["grok"])
+        if not binary:
+            raise RuntimeError("Grok CLI niet gevonden. Log eerst in met grok login.")
+        argv = [binary, "-p", prompt]
+        if cwd:
+            argv.extend(["--cwd", cwd])
+        if model and model not in {"grok", "auto"}:
+            argv.extend(["--model", model])
+        if not agent:
+            argv.extend(["--rules", "Wijzig geen bestanden en voer geen commando's uit."])
     elif provider == "cursor_cli":
         binary = _cli_bin(["agent", "cursor-agent"])
         if not binary:

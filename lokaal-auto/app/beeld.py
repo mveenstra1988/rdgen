@@ -43,6 +43,53 @@ def _store(source: Path, prompt: str, source_name: str) -> dict[str, str]:
     }
 
 
+async def make_video(prompt: str) -> dict[str, str]:
+    import subprocess
+
+    image = await make_image(prompt)
+    folder = home() / "videos"
+    folder.mkdir(parents=True, exist_ok=True)
+    name = uuid.uuid4().hex[:10] + ".mp4"
+    target = folder / name
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg ontbreekt. Een kort filmpje kan dan niet worden gemaakt.")
+    proc = subprocess.run(
+        [
+            ffmpeg,
+            "-y",
+            "-loop",
+            "1",
+            "-i",
+            image["path"],
+            "-vf",
+            "scale=960:540",
+            "-t",
+            "3",
+            "-pix_fmt",
+            "yuv420p",
+            str(target),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=40,
+    )
+    if proc.returncode != 0 or not target.is_file():
+        raise RuntimeError("Het filmpje kon niet worden gemaakt.")
+    note = "Kort lokaal filmpje van het beeld."
+    if image.get("source") == "lokaal":
+        note = "Kort lokaal filmpje. Grok Imagine zelf zit in Grok."
+    return {
+        "name": name,
+        "path": str(target),
+        "url": f"/api/videos/{name}",
+        "prompt": image.get("prompt") or prompt,
+        "source": image.get("source") or "lokaal",
+        "note": note,
+        "image": image.get("url"),
+    }
+
+
 def local_sketch(prompt: str) -> dict[str, str]:
     from PIL import Image, ImageDraw, ImageFont
 
