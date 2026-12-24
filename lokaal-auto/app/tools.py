@@ -4,6 +4,8 @@ import json
 import os
 import re
 import subprocess
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -14,8 +16,10 @@ Je kunt bestanden in de werkmap gebruiken. Zet een tool op een eigen regel, prec
 TOOL list_files {"path":"."}
 TOOL read_file {"path":"README.md"}
 TOOL search {"query":"zoekterm"}
+TOOL web_search {"query":"zoekterm"}
 TOOL write_file {"path":"nieuw.txt","content":"tekst"}
 TOOL run {"command":"pytest -q"}
+TOOL remember {"text":"wat onthouden moet worden"}
 Na de tooluitslag ga je verder. Als je klaar bent, antwoord je zonder TOOL-regel.
 Blijf binnen de werkmap. Gebruik geen sudo.
 """.strip()
@@ -82,6 +86,10 @@ def run_tool(root: Path, name: str, payload: dict[str, Any]) -> str:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(str(payload.get("content") or ""), encoding="utf-8")
         return f"Geschreven: {path.relative_to(root)}"
+    if name == "web_search":
+        return web_search(str(payload.get("query") or ""))
+    if name == "remember":
+        return remember(str(payload.get("text") or ""))
     if name == "run":
         command = str(payload.get("command") or "").strip()
         if not command or command.startswith("sudo") or " sudo " in command:
@@ -97,3 +105,75 @@ def run_tool(root: Path, name: str, payload: dict[str, Any]) -> str:
         out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
         return f"exit {proc.returncode}\n{out[:8000]}"
     return f"Onbekende tool: {name}"
+
+
+def web_search(query: str) -> str:
+    query = query.strip()
+    if not query:
+        return "Geen zoekterm."
+    from app.privacy import prepare
+
+    cleaned, report = prepare([{"role": "user", "content": query}])
+    if report["blocked"]:
+        return report["reason"]
+    query = cleaned[0]["content"]
+    lines = _duckduckgo(query) or _wikipedia(query)
+    return "\n".join(lines) or "Niets gevonden."
+
+
+def _duckduckgo(query: str) -> list[str]:
+    url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query})
+    try:
+        proc = subprocess.run(
+            ["curl", "-sL", "-A", "Mozilla/5.0", "--max-time", "8", url],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except Exception:
+        return []
+    html = proc.stdout or ""
+    hits = re.findall(r'class="result__a" href="([^"]+)"[^>]*>(.*?)</a>', html, re.S)
+    lines = []
+    for href, title in hits[:6]:
+        parsed = urllib.parse.urlparse(href)
+        target = urllib.parse.parse_qs(parsed.query).get("uddg", [href])[0]
+        clean = re.sub(r"<[^>]+>", "", title)
+        lines.append(f"{clean.strip()} {urllib.parse.unquote(target)}")
+    return lines
+
+
+def _wikipedia(query: str) -> list[str]:
+    url = "https://nl.wikipedia.org/w/api.php?" + urllib.parse.urlencode(
+        {"action": "opensearch", "limit": 5, "namespace": 0, "format": "json", "search": query}
+    )
+    req = urllib.request.Request(url, headers={"User-Agent": "LokaalAuto/0.6"})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as res:
+            data = json.loads(res.read().decode("utf-8", "replace"))
+    except Exception:
+        return []
+    titles = data[1] if isinstance(data, list) and len(data) > 3 else []
+    links = data[3] if isinstance(data, list) and len(data) > 3 else []
+    return [f"{title} {link}" for title, link in zip(titles, links)]
+
+
+def remember(text: str) -> str:
+    from app.paths import home
+
+    text = text.strip()
+    if not text:
+        return "Niets om te onthouden."
+    path = home() / "memory.md"
+    previous = path.read_text(encoding="utf-8") if path.is_file() else ""
+    path.write_text((previous + "- " + text + "\n")[-8000:], encoding="utf-8")
+    return "Onthouden."
+
+
+def memory_text() -> str:
+    from app.paths import home
+
+    path = home() / "memory.md"
+    if not path.is_file():
+        return ""
+    return path.read_text(encoding="utf-8")[:4000]

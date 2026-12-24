@@ -120,6 +120,8 @@ button { cursor: pointer; }
   padding: 12px 22px 20px;
 }
 .composer textarea { flex: 1; resize: none; min-height: 52px; max-height: 180px; overflow: auto; }
+.attach { display: inline-flex; align-items: center; }
+#attach-list { margin: 0 22px 8px; }
 .sheet-body { max-height: min(72vh, 680px); overflow: auto; }
 .sheet input:not([type="checkbox"]), .sheet select { width: 100%; }
 .sheet .check { justify-content: flex-start; gap: 8px; }

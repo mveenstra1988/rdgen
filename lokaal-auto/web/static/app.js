@@ -1,6 +1,7 @@
 const state = {
   chatId: null,
   busy: false,
+  attachments: [],
 };
 
 const els = {
@@ -224,6 +225,18 @@ document.getElementById("save-settings").addEventListener("click", async () => {
   }
 });
 
+document.getElementById("attach").addEventListener("change", async (event) => {
+  const files = [...event.target.files];
+  state.attachments = [];
+  for (const file of files.slice(0, 6)) {
+    const text = file.type.startsWith("text/") || /\.(txt|md|py|js|json|csv|html|css)$/i.test(file.name)
+      ? await file.text()
+      : "";
+    state.attachments.push({ name: file.name, text: text.slice(0, 20000) });
+  }
+  document.getElementById("attach-list").textContent = state.attachments.map((item) => item.name).join(", ");
+});
+
 document.getElementById("composer").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (state.busy) return;
@@ -231,6 +244,9 @@ document.getElementById("composer").addEventListener("submit", async (event) => 
   if (!text) return;
   state.busy = true;
   els.input.value = "";
+  const attachments = state.attachments;
+  state.attachments = [];
+  document.getElementById("attach-list").textContent = "";
   const chatId = await ensureChat();
   addMessage({ role: "user", content: text });
   const pending = addMessage({ role: "assistant", content: "", route: { reason: "Auto kijkt naar deze vraag…" } });
@@ -240,7 +256,7 @@ document.getElementById("composer").addEventListener("submit", async (event) => 
     const res = await fetch(`/api/chats/${chatId}/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, model: els.pick.value || "auto" }),
+      body: JSON.stringify({ text, model: els.pick.value || "auto", attachments }),
     });
     if (res.status === 401) {
       els.login.hidden = false;

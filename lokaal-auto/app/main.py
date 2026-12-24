@@ -27,13 +27,19 @@ async def lifespan(_app: FastAPI):
     await runtime.stop_server()
 
 
-app = FastAPI(title="Lokaal Auto", version="0.5.0", lifespan=lifespan)
+app = FastAPI(title="Lokaal Auto", version="0.6.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
+
+
+class AttachmentIn(BaseModel):
+    name: str = "bestand"
+    text: str = ""
 
 
 class ChatIn(BaseModel):
     text: str = Field(min_length=1)
     model: str | None = "auto"
+    attachments: list[AttachmentIn] = []
 
 
 class LocalIn(BaseModel):
@@ -242,7 +248,8 @@ async def send_message(chat_id: str, body: ChatIn):
 
     async def events():
         try:
-            async for event in engine.answer_turn(chat_id, body.text, body.model):
+            packed = [item.model_dump() for item in body.attachments]
+            async for event in engine.answer_turn(chat_id, body.text, body.model, packed):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception as exc:
             yield f"data: {json.dumps({'type': 'error', 'text': str(exc)}, ensure_ascii=False)}\n\n"

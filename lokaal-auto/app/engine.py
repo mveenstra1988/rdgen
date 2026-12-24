@@ -14,8 +14,12 @@ SYSTEM = (
 
 def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[dict[str, str]]:
     system = SYSTEM
+    memory = tools.memory_text()
+    if memory:
+        system += "\n\nOnthouden:\n" + memory
+    system += "\n\n" + tools.TOOL_HELP
     if workspace:
-        system += "\n\nWerkmap: " + workspace + "\n" + tools.TOOL_HELP
+        system += "\n\nWerkmap: " + workspace
     skill_text = ""
     try:
         from app.skills import prompt_block
@@ -46,13 +50,25 @@ async def _collect(choice: dict[str, Any], messages: list[dict[str, str]]) -> st
     return "".join(parts).strip()
 
 
-async def answer_turn(chat_id: str, text: str, pinned: str | None = None) -> AsyncIterator[dict[str, Any]]:
+async def answer_turn(
+    chat_id: str,
+    text: str,
+    pinned: str | None = None,
+    attachments: list[dict[str, str]] | None = None,
+) -> AsyncIterator[dict[str, Any]]:
     chat = store.get_chat(chat_id)
     if not chat:
         raise RuntimeError("Chat niet gevonden.")
     text = (text or "").strip()
     if not text:
         raise RuntimeError("Typ eerst een vraag.")
+    notes = []
+    for item in attachments or []:
+        name = str(item.get("name") or "bestand")[:120]
+        body = str(item.get("text") or "")[:20000]
+        notes.append(f"Bijlage {name}:\n{body}" if body else f"Bijlage {name}: geen leesbare tekst.")
+    if notes:
+        text = text + "\n\n" + "\n\n".join(notes)
     chat.setdefault("messages", []).append({"id": uuid.uuid4().hex[:10], "role": "user", "content": text})
     if chat.get("title") in {None, "", "Nieuwe chat"}:
         chat["title"] = text[:48]
@@ -100,14 +116,19 @@ async def answer_turn(chat_id: str, text: str, pinned: str | None = None) -> Asy
     if not draft:
         raise RuntimeError("Geen model gaf antwoord. " + " | ".join(errors[-3:]))
 
-    if workspace:
-        root = tools.workspace_root(workspace)
+    if workspace or "TOOL " in draft:
+        from app.paths import home as app_home
+
+        root = tools.workspace_root(workspace) if workspace else app_home()
         for _round in range(5):
             calls = tools.parse_tools(draft)
             if not calls:
                 break
             results = []
             for name, payload in calls[:4]:
+                if not workspace and name not in {"web_search", "remember"}:
+                    results.append(f"{name}: Kies eerst een werkmap.")
+                    continue
                 yield {"type": "tool", "text": f"{name}"}
                 try:
                     output = tools.run_tool(root, name, payload)

@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import time
+from pathlib import Path
 from typing import Any, AsyncIterator
 
 import httpx
@@ -487,10 +488,11 @@ async def _stream_gemini(base: str, key: str, model: str, messages: list[dict[st
                         yield str(text)
 
 
-def _transcript(messages: list[dict[str, str]]) -> str:
+def _transcript(messages: list[dict[str, str]], *, agent: bool = False) -> str:
     lines = [
         "Je bent een zorgvuldige assistent. Antwoord alleen op de laatste vraag.",
-        "Wijzig geen bestanden en voer geen commando's uit.",
+        "Gebruik je eigen tools voor bestanden, zoeken en commando's." if agent else "Wijzig geen bestanden en voer geen commando's uit.",
+        "Blijf binnen de werkmap. Open geen bestanden met klantgegevens.",
         "",
     ]
     for msg in messages[-12:]:
@@ -536,8 +538,11 @@ async def _run_cli(
     api_key: str | None = None,
     config_dir: str | None = None,
 ) -> str:
-    prompt = _transcript(messages)
+    workspace = (settings_mod.load().get("workspace") or "").strip()
+    agent = bool(workspace and Path(workspace).expanduser().is_dir())
+    prompt = _transcript(messages, agent=agent)
     env = os.environ.copy()
+    cwd = str(Path(workspace).expanduser()) if agent else None
     if config_dir and provider == "claude_cli":
         env["CLAUDE_CONFIG_DIR"] = config_dir
     if config_dir and provider == "codex_cli":
@@ -550,17 +555,27 @@ async def _run_cli(
         binary = _cli_bin(["claude"])
         if not binary:
             raise RuntimeError("Claude CLI niet gevonden.")
-        argv = [binary, "-p", "--permission-mode", "plan", "--tools", "", "--model", model or "sonnet", prompt]
+        if agent:
+            argv = [
+                binary, "-p", "--permission-mode", "acceptEdits",
+                "--allowedTools", "Bash,Read,Edit,WebSearch",
+                "--model", model or "sonnet", prompt,
+            ]
+        else:
+            argv = [binary, "-p", "--permission-mode", "plan", "--tools", "Read,WebSearch", "--model", model or "sonnet", prompt]
     elif provider == "codex_cli":
         binary = _cli_bin(["codex"])
         if not binary:
             raise RuntimeError("Codex CLI niet gevonden.")
-        argv = [binary, "exec", "--ephemeral", prompt]
+        argv = [binary, "exec", "--ephemeral", "--sandbox", "workspace-write" if agent else "read-only"]
+        if agent:
+            argv.extend(["-C", cwd or workspace])
+        argv.append(prompt)
     elif provider == "antigravity_cli":
         binary = _cli_bin(["agy"])
         if not binary:
             raise RuntimeError("Antigravity CLI niet gevonden. Log eerst in met agy.")
-        argv = [binary, "--mode", "plan", "-p", prompt]
+        argv = [binary, "--mode", "accept-edits" if agent else "plan", "-p", prompt]
     elif provider == "gemini_cli":
         binary = _cli_bin(["gemini"])
         if not binary:
@@ -570,7 +585,11 @@ async def _run_cli(
         binary = _cli_bin(["agent", "cursor-agent"])
         if not binary:
             raise RuntimeError("Cursor CLI niet gevonden.")
-        argv = [binary, "-p", "--mode", "ask", "--output-format", "text"]
+        argv = [binary, "-p", "--output-format", "text", "--trust"]
+        if agent:
+            argv.extend(["--workspace", cwd or workspace])
+        else:
+            argv.extend(["--mode", "ask"])
         if model and model != "auto":
             argv.extend(["--model", model])
         argv.append(prompt)
@@ -581,6 +600,7 @@ async def _run_cli(
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         env=env,
+        cwd=cwd,
     )
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=180)

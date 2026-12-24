@@ -56,13 +56,15 @@
         <div id="thread" class="thread" aria-live="polite">
           <div class="empty">
             <h2>Waar wil je aan werken?</h2>
-            <p>Auto kiest per vraag het model. Met een werkmap kan de chat bestanden lezen, aanpassen en commando's uitvoeren.</p>
+            <p>Auto kiest per vraag het model. Je kunt bijlagen meesturen, laten zoeken en dingen laten onthouden. Met een werkmap gebruiken Claude, ChatGPT en Cursor hun eigen bestands- en opdrachttools.</p>
           </div>
         </div>
         <form id="composer" class="composer">
+          <label class="ghost attach">Bijlage<input id="attach" type="file" multiple hidden></label>
           <textarea id="input" rows="1" placeholder="Vraag iets, of geef een taak"></textarea>
           <button type="submit">Stuur</button>
         </form>
+        <p id="attach-list" class="hint"></p>
       </section>
 
       <section id="view-models" class="view panel" hidden>
@@ -139,7 +141,7 @@
     <div class="sheet-body">
       <section>
         <h3>Werkmap</h3>
-        <p class="hint">Kies de map waarin de chat bestanden mag lezen en aanpassen.</p>
+        <p class="hint">Kies de map waarin Claude, ChatGPT en Cursor bestanden mogen lezen en aanpassen, net als in die programma's zelf.</p>
         <input id="workspace" placeholder="/Users/jij/project">
       </section>
       <section>
