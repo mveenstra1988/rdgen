@@ -1,0 +1,110 @@
+"""Projecten met eigen instructies en kennisbestanden."""
+
+from __future__ import annotations
+
+import json
+import time
+import uuid
+from typing import Any
+
+from app.paths import home
+
+
+def _path():
+    return home() / "projects.json"
+
+
+def _read() -> list[dict[str, Any]]:
+    path = _path()
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return []
+    return data if isinstance(data, list) else []
+
+
+def _write(items: list[dict[str, Any]]) -> None:
+    _path().write_text(json.dumps(items, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def list_projects() -> list[dict[str, Any]]:
+    items = [item for item in _read() if isinstance(item, dict) and item.get("id")]
+    items.sort(key=lambda item: item.get("updated") or 0, reverse=True)
+    return items
+
+
+def get_project(project_id: str) -> dict[str, Any] | None:
+    if not project_id:
+        return None
+    for item in _read():
+        if isinstance(item, dict) and item.get("id") == project_id:
+            return item
+    return None
+
+
+def find_project(name: str) -> dict[str, Any] | None:
+    wanted = (name or "").strip().lower()
+    if not wanted:
+        return None
+    for item in list_projects():
+        if str(item.get("name") or "").lower() == wanted or item.get("id") == name:
+            return item
+    return None
+
+
+def save_project(data: dict[str, Any]) -> dict[str, Any]:
+    items = _read()
+    now = time.time()
+    project_id = str(data.get("id") or "")
+    current = get_project(project_id) if project_id else None
+    project = {
+        "id": project_id or uuid.uuid4().hex[:10],
+        "name": str(data.get("name") or (current or {}).get("name") or "Project").strip()[:80] or "Project",
+        "instructions": str(data.get("instructions") if data.get("instructions") is not None else (current or {}).get("instructions") or "")[:8000],
+        "files": data.get("files") if isinstance(data.get("files"), list) else (current or {}).get("files") or [],
+        "created": (current or {}).get("created") or now,
+        "updated": now,
+    }
+    clean_files = []
+    for item in project["files"][:12]:
+        if not isinstance(item, dict):
+            continue
+        clean_files.append(
+            {
+                "name": str(item.get("name") or "bestand")[:120],
+                "text": str(item.get("text") or "")[:12000],
+            }
+        )
+    project["files"] = clean_files
+    replaced = False
+    for index, item in enumerate(items):
+        if isinstance(item, dict) and item.get("id") == project["id"]:
+            items[index] = project
+            replaced = True
+            break
+    if not replaced:
+        items.append(project)
+    _write(items)
+    return project
+
+
+def delete_project(project_id: str) -> None:
+    _write([item for item in _read() if not (isinstance(item, dict) and item.get("id") == project_id)])
+
+
+def prompt_block(project_id: str) -> str:
+    project = get_project(project_id)
+    if not project:
+        return ""
+    parts = [f"Project: {project.get('name')}"]
+    instructions = str(project.get("instructions") or "").strip()
+    if instructions:
+        parts.append("Projectinstructies:\n" + instructions)
+    for item in project.get("files") or []:
+        name = str(item.get("name") or "bestand")
+        text = str(item.get("text") or "").strip()
+        if text:
+            parts.append(f"Projectbestand {name}:\n{text[:6000]}")
+    return "\n\n".join(parts)

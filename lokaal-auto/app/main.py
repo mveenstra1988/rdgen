@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import bots, engine, importer, providers, runtime, settings as settings_mod, skills, store
+from app import bots, engine, importer, projects, providers, runtime, settings as settings_mod, skills, store, tools
 from app.netinfo import is_local, lan_urls
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -34,6 +34,7 @@ app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
 class AttachmentIn(BaseModel):
     name: str = "bestand"
     text: str = ""
+    path: str = ""
 
 
 class ImageIn(BaseModel):
@@ -53,6 +54,36 @@ class ChatIn(BaseModel):
     allow_changes: bool = False
     customer: bool = False
     task: str | None = None
+    research: bool = False
+    thinking: bool = False
+    style: str | None = None
+
+
+class ChatCreateIn(BaseModel):
+    project_id: str = ""
+    style: str = "gewoon"
+    incognito: bool = False
+
+
+class ChatPatchIn(BaseModel):
+    title: str | None = None
+    project_id: str | None = None
+    style: str | None = None
+    model: str | None = None
+    work_mode: str | None = None
+    permission: str | None = None
+    thinking: bool | None = None
+
+
+class ProjectIn(BaseModel):
+    id: str | None = None
+    name: str = "Project"
+    instructions: str = ""
+    files: list[AttachmentIn] = []
+
+
+class MemoryIn(BaseModel):
+    text: str = ""
 
 
 class LocalIn(BaseModel):
@@ -99,6 +130,7 @@ class SettingsIn(BaseModel):
     use_cli: dict[str, bool] | None = None
     workspace: str | None = None
     instructions: str | None = None
+    custom_style: str | None = None
 
 
 class AccountIn(BaseModel):
@@ -240,13 +272,28 @@ async def remove_subscription(sub_id: str):
 
 
 @app.get("/api/chats")
-async def chats():
-    return {"chats": store.list_chats()}
+async def chats(q: str = "", project: str = ""):
+    return {"chats": store.list_chats(query=q, project_id=project)}
 
 
 @app.post("/api/chats")
-async def new_chat():
-    return store.create_chat()
+async def new_chat(body: ChatCreateIn | None = None):
+    body = body or ChatCreateIn()
+    return store.create_chat(project_id=body.project_id, style=body.style, incognito=body.incognito)
+
+
+@app.patch("/api/chats/{chat_id}")
+async def patch_chat(chat_id: str, body: ChatPatchIn):
+    chat = store.get_chat(chat_id)
+    if not chat:
+        raise HTTPException(404, "Chat niet gevonden.")
+    data = body.model_dump(exclude_none=True)
+    if data.get("style") and data["style"] not in {"gewoon", "kort", "uitleg", "formeel", "eigen"}:
+        raise HTTPException(400, "Onbekende stijl.")
+    if data.get("permission") and data["permission"] not in {"vragen", "plan", "wijzigingen"}:
+        raise HTTPException(400, "Onbekende rechten.")
+    chat.update(data)
+    return store.save_chat(chat)
 
 
 @app.get("/api/chats/{chat_id}")
@@ -280,6 +327,9 @@ async def send_message(chat_id: str, body: ChatIn):
                 body.allow_changes,
                 body.customer,
                 body.task,
+                body.research,
+                body.thinking,
+                body.style,
             ):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception as exc:
@@ -590,3 +640,39 @@ async def adopt_skills():
 @app.post("/api/skills/{skill_id}")
 async def toggle_skill(skill_id: str, body: SkillIn):
     return skills.set_enabled(skill_id, body.enabled)
+
+
+@app.get("/api/projects")
+async def get_projects():
+    return {"projects": projects.list_projects()}
+
+
+@app.post("/api/projects")
+async def save_project(body: ProjectIn):
+    payload = body.model_dump()
+    payload["files"] = [{"name": item.name, "text": item.text} for item in body.files]
+    return projects.save_project(payload)
+
+
+@app.delete("/api/projects/{project_id}")
+async def drop_project(project_id: str):
+    projects.delete_project(project_id)
+    return {"ok": True}
+
+
+@app.get("/api/memory")
+async def get_memory():
+    return {"text": tools.memory_text()}
+
+
+@app.post("/api/memory")
+async def save_memory(body: MemoryIn):
+    tools.memory_write(body.text)
+    return {"text": tools.memory_text()}
+
+
+@app.get("/api/commands")
+async def command_help():
+    from app.commands import help_text
+
+    return {"help": help_text()}

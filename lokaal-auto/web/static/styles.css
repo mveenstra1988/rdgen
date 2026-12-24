@@ -98,6 +98,10 @@ button { cursor: pointer; }
   border: 1px solid var(--line); background: rgba(255,255,255,0.05); border-radius: 14px; padding: 10px 12px;
 }
 
+.rail-label { display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; color: var(--muted); }
+.rail input, .rail select { width: 100%; }
+.slash-menu { display: flex; flex-direction: column; gap: 4px; margin: 0 22px 8px; }
+.slash-menu button { text-align: left; }
 .chat-list { display: flex; flex-direction: column; gap: 6px; overflow: auto; flex: 1; }
 .chat-list button {
   text-align: left; border: 0; background: transparent; border-radius: 12px; padding: 10px;

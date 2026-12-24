@@ -31,7 +31,9 @@ Een login in de browser is niet genoeg. Voor een abonnement gebruikt deze tool h
 
 Op Skills staan de hoogste GitHub-skills voor codering, webdesign, security, SEO, GEO en marketing. Per vak zijn dat de tien skillbestanden uit de repositories met de meeste sterren, voor zover de licentie overnemen toestaat. Overnemen haalt daarnaast skills uit Claude, Cursor en de werkmap. De chat gebruikt per vraag alleen de skills en routers die bij die vraag passen.
 
-De chat neemt tekst, pdf en afbeeldingen mee, kan zoeken, spreken en iets onthouden. Modus Chat, Plan of Agent bepaalt of Claude, ChatGPT, Cursor en Gemini alleen antwoorden of ook in de werkmap werken. Vaste instructies staan bij Instellingen.
+De chat neemt tekst, pdf, Word, Excel, PowerPoint en afbeeldingen mee, kan zoeken, spreken en iets onthouden. Modus Chat, Plan of Agent bepaalt of Claude, ChatGPT, Cursor en Gemini alleen antwoorden of ook in de werkmap werken. Vaste instructies staan bij Instellingen.
+
+De chat heeft ook de werkfuncties van Claude en Claude Code: projecten met eigen instructies, stijlen, onderzoek met bronnen, nadenken, gesprekken zoeken, een gesprek zonder geschiedenis, geheugen bekijken en aanpassen, en een resultaat kopiëren of bewaren. Typ `/` voor de commando's, zoals `/plan`, `/compact`, `/init`, `/memory`, `/resume` en `/permissions`. `CLAUDE.md` in de werkmap gaat mee in het gesprek. Dit zijn functies in Lokaal Auto. De Claude-app en Claude Code zelf blijven hun eigen programma. Login blijft via het officiële `claude`-programma. Er worden geen sleutels gebruikt. Chrome waarin je al bent ingelogd, wordt niet bediend.
 
 **Beeld maken** gebruikt eerst het Gemini-abonnement via `agy`, daarna het ChatGPT-abonnement via `codex`. Staat geen van die twee klaar, dan maakt de app een lokaal schetsbeeld en zegt dat erbij.
 

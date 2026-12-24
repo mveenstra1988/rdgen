@@ -36,6 +36,11 @@
         <button type="button" data-view="editor">Editor</button>
       </nav>
       <button id="new-chat" class="primary" type="button">Nieuwe chat</button>
+      <input id="chat-search" placeholder="Zoek in gesprekken">
+      <label class="rail-label">Project
+        <select id="project-pick"><option value="">Geen project</option></select>
+      </label>
+      <button id="project-new" class="ghost" type="button">Nieuw project</button>
       <nav id="chat-list" class="chat-list" aria-label="Chats"></nav>
       <button id="open-settings" class="ghost" type="button">Instellingen</button>
     </aside>
@@ -79,7 +84,27 @@
           <button id="speak-answer" class="ghost" type="button">Voorlezen</button>
           <button id="make-image" class="ghost" type="button">Beeld maken</button>
           <button id="talk" class="ghost" type="button">Gesprek</button>
+          <label>Stijl
+            <select id="style-pick">
+              <option value="gewoon">Gewoon</option>
+              <option value="kort">Kort</option>
+              <option value="uitleg">Uitleg</option>
+              <option value="formeel">Formeel</option>
+              <option value="eigen">Eigen</option>
+            </select>
+          </label>
+          <label>Rechten
+            <select id="permission-pick">
+              <option value="vragen">Eerst vragen</option>
+              <option value="plan">Alleen plan</option>
+              <option value="wijzigingen">Wijzigingen</option>
+            </select>
+          </label>
+          <label class="check"><input id="research-on" type="checkbox"> Onderzoek</label>
+          <label class="check"><input id="thinking-on" type="checkbox"> Nadenken</label>
+          <label class="check"><input id="incognito-on" type="checkbox"> Zonder geschiedenis</label>
         </div>
+        <div id="slash-menu" class="slash-menu" hidden></div>
         <p id="image-note" class="hint"></p>
         <img id="made-image" alt="" hidden>
         <div id="preview" class="card" hidden>
@@ -96,6 +121,17 @@
         <aside id="artifact" class="card" hidden>
           <h3>Resultaat</h3>
           <pre id="artifact-body" class="output"></pre>
+          <div class="row">
+            <button id="artifact-copy" class="ghost" type="button">Kopiëren</button>
+            <button id="artifact-save" class="ghost" type="button">Bewaren</button>
+          </div>
+        </aside>
+        <aside id="project-card" class="card" hidden>
+          <h3>Project</h3>
+          <input id="project-name" placeholder="Naam van het project">
+          <textarea id="project-instructions" rows="3" placeholder="Instructies die bij elk gesprek in dit project horen"></textarea>
+          <button id="project-save" class="primary" type="button">Project bewaren</button>
+          <p id="project-msg" class="hint"></p>
         </aside>
       </section>
 
@@ -278,6 +314,13 @@
         <p class="hint">Kies de map waarin Claude, ChatGPT en Cursor bestanden mogen lezen en aanpassen, net als in die programma's zelf.</p>
         <input id="workspace" placeholder="/Users/jij/project">
         <label>Vaste instructies<textarea id="instructions" rows="3" placeholder="Hoe moet de AI altijd werken?"></textarea></label>
+        <label>Eigen stijl<textarea id="custom-style" rows="2" placeholder="Geldt als je bij Stijl Eigen kiest."></textarea></label>
+      </section>
+      <section>
+        <h3>Geheugen</h3>
+        <p class="hint">Wat de chat mag onthouden. Klantwerk en een gesprek zonder geschiedenis komen hier niet in.</p>
+        <textarea id="memory-text" rows="4" placeholder="Nog niets onthouden."></textarea>
+        <button id="memory-save" class="ghost" type="button">Geheugen bewaren</button>
       </section>
       <section>
         <h3>Abonnementen</h3>

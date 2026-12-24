@@ -1,0 +1,439 @@
+"""Slash-commando's zoals in Claude Code, uitgevoerd in deze chat."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import uuid
+from pathlib import Path
+from typing import Any
+
+from app import projects, settings as settings_mod, store, tools
+
+ALIASES = {
+    "reset": "clear",
+    "new": "clear",
+    "continue": "resume",
+    "settings": "config",
+    "review": "code-review",
+    "quit": "exit",
+}
+
+HELP = """Commando's in deze chat:
+/help toont deze lijst
+/clear start een nieuw gesprek. Het vorige blijft staan.
+/compact maakt het gesprek korter
+/plan zet de modus op Plan. Met tekst maakt het meteen een plan.
+/init schrijft CLAUDE.md in de werkmap als die nog ontbreekt
+/memory toont of wijzigt het geheugen. /memory CLAUDE toont CLAUDE.md
+/model kiest het model voor dit gesprek, of auto
+/permissions toont de rechten. /permissions plan, vragen of wijzigingen
+/resume toont eerdere gesprekken. /resume naam opent er een
+/rename geeft dit gesprek een naam
+/export zet het gesprek als tekst
+/status toont werkmap, project, stijl en modus
+/context toont hoe vol dit gesprek is
+/diff toont wijzigingen in de werkmap
+/doctor controleert de gekoppelde programma's
+/mcp toont de MCP-lijst van het Claude-programma, als die er is
+/skills toont de skills die aan staan
+/style gewoon, kort, uitleg, formeel of eigen
+/project naam koppelt dit gesprek aan een project
+/research vraag zoekt bronnen en maakt een verslag
+/effort laag of hoog zet nadenken aan of uit
+/branch maakt een kopie van dit gesprek
+/rewind haalt de laatste beurt weg
+/btw vraag beantwoordt een zijvraag zonder die in het gesprek te zetten
+/agents wijst naar Bots, voor een bot of een team"""
+
+
+def parse(text: str) -> tuple[str, str] | None:
+    raw = (text or "").strip()
+    if not raw.startswith("/") or raw.startswith("//"):
+        return None
+    head, _, rest = raw[1:].partition(" ")
+    name = head.strip().lower()
+    if not name or not name.replace("-", "").isalnum():
+        return None
+    return ALIASES.get(name, name), rest.strip()
+
+
+def help_text() -> str:
+    return HELP
+
+
+def gather_research(question: str) -> str:
+    question = (question or "").strip()
+    if not question:
+        return "Geen onderzoeksvraag."
+    queries = [question, question + " uitleg", question + " bronnen"]
+    blocks = []
+    for query in queries:
+        blocks.append(query + "\n" + tools.web_search(query))
+    return "\n\n".join(blocks)
+
+
+def _workspace() -> Path | None:
+    raw = (settings_mod.load().get("workspace") or "").strip()
+    if not raw:
+        return None
+    path = Path(raw).expanduser()
+    return path if path.is_dir() else None
+
+
+def _claude_md() -> str:
+    root = _workspace()
+    if not root:
+        return ""
+    path = root / "CLAUDE.md"
+    if not path.is_file():
+        return ""
+    return path.read_text(encoding="utf-8", errors="replace")[:8000]
+
+
+def workspace_notes() -> str:
+    root = _workspace()
+    if not root:
+        return ""
+    parts = []
+    for name in ("CLAUDE.md", "AGENTS.md"):
+        path = root / name
+        if path.is_file():
+            text = path.read_text(encoding="utf-8", errors="replace").strip()
+            if text:
+                parts.append(f"{name} uit de werkmap:\n" + text[:6000])
+    return "\n\n".join(parts)
+
+
+def run(chat: dict[str, Any], name: str, arg: str, *, customer: bool = False) -> dict[str, Any]:
+    if name == "help":
+        return {"reply": HELP}
+    if name in {"clear", "exit"}:
+        fresh = store.create_chat(
+            project_id=str(chat.get("project_id") or ""),
+            style=str(chat.get("style") or "gewoon"),
+            incognito=bool(chat.get("incognito")),
+        )
+        if chat.get("incognito"):
+            store.delete_chat(str(chat.get("id") or ""))
+        return {"reply": "Nieuw gesprek. Het vorige blijft beschikbaar via /resume.", "open_chat": fresh["id"], "chat": fresh}
+    if name == "compact":
+        return {"reply": _compact(chat, arg)}
+    if name == "plan":
+        chat["work_mode"] = "plan"
+        store.save_chat(chat)
+        if arg:
+            return {"continue": arg, "work_mode": "plan"}
+        return {"reply": "Modus staat op Plan. De volgende vraag wijzigt nog niets."}
+    if name == "init":
+        return {"reply": _init()}
+    if name == "memory":
+        return {"reply": _memory(arg, customer=customer, incognito=bool(chat.get("incognito")))}
+    if name == "model":
+        if not arg:
+            current = chat.get("model") or "auto"
+            return {"reply": f"Dit gesprek gebruikt {current}. Kies met /model auto of een modelnaam."}
+        chat["model"] = arg
+        store.save_chat(chat)
+        return {"reply": f"Dit gesprek gebruikt voortaan {arg}."}
+    if name == "permissions":
+        return {"reply": _permissions(chat, arg)}
+    if name == "resume":
+        return _resume(arg)
+    if name == "rename":
+        if not arg:
+            return {"reply": "Geef een naam, bijvoorbeeld /rename Offerte Jansen."}
+        chat["title"] = arg[:80]
+        store.save_chat(chat)
+        return {"reply": "Naam gezet: " + chat["title"]}
+    if name == "export":
+        return {"reply": _export(chat)}
+    if name == "status":
+        return {"reply": _status(chat)}
+    if name == "context":
+        return {"reply": _context(chat)}
+    if name == "diff":
+        return {"reply": _diff()}
+    if name == "doctor":
+        return {"reply": _doctor()}
+    if name == "mcp":
+        return {"reply": _mcp()}
+    if name == "skills":
+        return {"reply": _skills()}
+    if name == "style":
+        return {"reply": _style(chat, arg)}
+    if name == "project":
+        return {"reply": _project(chat, arg)}
+    if name == "research":
+        if not arg:
+            return {"reply": "Zet de vraag achter /research."}
+        return {"continue": arg, "research": True}
+    if name == "effort":
+        level = arg.lower()
+        if level in {"hoog", "high", "max", "aan"}:
+            chat["thinking"] = True
+            store.save_chat(chat)
+            return {"reply": "Nadenken staat aan. Het antwoord blijft het eindantwoord."}
+        if level in {"laag", "low", "uit", ""}:
+            if not arg:
+                return {"reply": "Nadenken staat " + ("aan." if chat.get("thinking") else "uit.")}
+            chat["thinking"] = False
+            store.save_chat(chat)
+            return {"reply": "Nadenken staat uit."}
+        return {"reply": "Kies /effort laag of /effort hoog."}
+    if name == "branch":
+        copy = store.create_chat(
+            project_id=str(chat.get("project_id") or ""),
+            style=str(chat.get("style") or "gewoon"),
+            title=(chat.get("title") or "Gesprek") + " (tak)",
+        )
+        copy["messages"] = list(chat.get("messages") or [])
+        copy["model"] = chat.get("model") or "auto"
+        store.save_chat(copy)
+        return {"reply": "Dit gesprek is gekopieerd. Je zit nu in de tak.", "open_chat": copy["id"]}
+    if name == "rewind":
+        messages = list(chat.get("messages") or [])
+        if messages and messages[-1].get("role") == "assistant":
+            messages.pop()
+        if messages and messages[-1].get("role") == "user":
+            messages.pop()
+        chat["messages"] = messages
+        store.save_chat(chat)
+        return {"reply": "De laatste beurt is weg.", "reload": True}
+    if name == "btw":
+        if not arg:
+            return {"reply": "Zet de zijvraag achter /btw."}
+        return {"continue": arg, "side": True}
+    if name == "agents":
+        return {"reply": "Bots en teams staan op het tabblad Bots. Een bot doet één taak. Een team laat meerdere bots na elkaar werken."}
+    if name == "config":
+        cfg = settings_mod.load()
+        workspace = cfg.get("workspace") or "geen werkmap"
+        return {"reply": f"Werkmap: {workspace}\nVaste instructies staan bij Instellingen."}
+    if name == "code-review":
+        return {"continue": "Bekijk de wijzigingen in de werkmap en noem concrete fouten. " + arg, "work_mode": "plan"}
+    return {"reply": f"Onbekend commando: /{name}. Typ /help voor de lijst."}
+
+
+def _compact(chat: dict[str, Any], focus: str) -> str:
+    messages = [msg for msg in chat.get("messages") or [] if msg.get("role") in {"user", "assistant"}]
+    if len(messages) <= 4:
+        return "Dit gesprek is nog kort. Er valt niets in te korten."
+    older = messages[:-4]
+    recent = messages[-4:]
+    lines = []
+    for msg in older:
+        role = "Jij" if msg.get("role") == "user" else "Antwoord"
+        snippet = " ".join(str(msg.get("content") or "").split())[:160]
+        lines.append(f"{role}: {snippet}")
+    note = "Samenvatting van eerder in dit gesprek"
+    if focus:
+        note += f" ({focus})"
+    note += ":\n" + "\n".join(lines[:30])
+    chat["messages"] = [{"id": uuid.uuid4().hex[:10], "role": "assistant", "content": note}, *recent]
+    store.save_chat(chat)
+    return "Het gesprek is ingekort. De laatste beurten staan er nog."
+
+
+def _init() -> str:
+    root = _workspace()
+    if not root:
+        return "Kies eerst een werkmap bij Instellingen."
+    path = root / "CLAUDE.md"
+    if path.is_file():
+        return "CLAUDE.md bestaat al.\n\n" + path.read_text(encoding="utf-8", errors="replace")[:1500]
+    names = sorted(p.name for p in root.iterdir() if not p.name.startswith("."))[:40]
+    body = (
+        f"# {root.name}\n\n"
+        "Deze map is de werkmap van Lokaal Auto.\n\n"
+        "## Bestanden\n\n"
+        + "\n".join(f"- {name}" for name in names)
+        + "\n\n## Afspraken\n\n"
+        "- Blijf in deze map.\n"
+        "- Vraag het voordat je bestanden wijzigt.\n"
+        "- Schrijf antwoorden in het Nederlands, tenzij de vraag een andere taal gebruikt.\n"
+    )
+    agents = root / "AGENTS.md"
+    if agents.is_file():
+        body += "\n## Uit AGENTS.md\n\n" + agents.read_text(encoding="utf-8", errors="replace")[:2000] + "\n"
+    path.write_text(body, encoding="utf-8")
+    return "CLAUDE.md is aangemaakt in de werkmap."
+
+
+def _memory(arg: str, *, customer: bool, incognito: bool) -> str:
+    if arg.lower() in {"claude", "claude.md"}:
+        text = _claude_md()
+        return text or "Geen CLAUDE.md in de werkmap. /init maakt er een."
+    if arg.lower().startswith("zet "):
+        if customer or incognito:
+            return "Klantwerk en een gesprek zonder geschiedenis gaan niet naar het algemene geheugen."
+        return tools.remember(arg[4:])
+    if arg.lower() in {"wissen", "leeg"}:
+        if customer or incognito:
+            return "Dit gesprek wijzigt het algemene geheugen niet."
+        tools.memory_clear()
+        return "Het geheugen is leeg."
+    text = tools.memory_text()
+    claude = _claude_md()
+    parts = ["Geheugen:\n" + (text or "Nog niets onthouden.")]
+    if claude:
+        parts.append("CLAUDE.md:\n" + claude[:1500])
+    parts.append("Toevoegen: /memory zet ...  Wissen: /memory wissen")
+    return "\n\n".join(parts)
+
+
+def _permissions(chat: dict[str, Any], arg: str) -> str:
+    choice = arg.lower()
+    if choice in {"plan", "vragen", "wijzigingen"}:
+        chat["permission"] = choice
+        if choice == "plan":
+            chat["work_mode"] = "plan"
+        elif choice == "wijzigingen":
+            chat["work_mode"] = "agent"
+        else:
+            chat["work_mode"] = "agent"
+        store.save_chat(chat)
+    current = chat.get("permission") or "vragen"
+    return (
+        f"Rechten staan op {current}.\n"
+        "vragen: eerst kijken, wijzigen pas als je Wijzigingen toestaan aanzet.\n"
+        "plan: alleen kijken en een plan maken.\n"
+        "wijzigingen: de werkmap mag worden aangepast als je dat ook aanvinkt.\n"
+        "Zonder dat vinkje blijft het bij kijken."
+    )
+
+
+def _resume(arg: str) -> dict[str, Any]:
+    chats = store.list_chats(include_incognito=False)
+    if not arg:
+        if not chats:
+            return {"reply": "Er zijn nog geen eerdere gesprekken."}
+        lines = [f"{item.get('title')} ({item.get('id')})" for item in chats[:20]]
+        return {"reply": "Eerdere gesprekken:\n" + "\n".join(lines) + "\n\nOpen er een met /resume naam of id."}
+    wanted = arg.lower()
+    for item in chats:
+        title = str(item.get("title") or "").lower()
+        if item.get("id") == arg or wanted in title:
+            return {"reply": "Gesprek geopend: " + str(item.get("title") or ""), "open_chat": item.get("id")}
+    return {"reply": "Dat gesprek is niet gevonden."}
+
+
+def _export(chat: dict[str, Any]) -> str:
+    lines = [str(chat.get("title") or "Gesprek"), ""]
+    for msg in chat.get("messages") or []:
+        role = "Jij" if msg.get("role") == "user" else "Assistent"
+        lines.append(role + ":")
+        lines.append(str(msg.get("content") or ""))
+        lines.append("")
+    return "\n".join(lines).strip() or "Dit gesprek is nog leeg."
+
+
+def _status(chat: dict[str, Any]) -> str:
+    cfg = settings_mod.load()
+    project = projects.get_project(str(chat.get("project_id") or ""))
+    return (
+        f"Werkmap: {cfg.get('workspace') or 'geen'}\n"
+        f"Project: {(project or {}).get('name') or 'geen'}\n"
+        f"Stijl: {chat.get('style') or 'gewoon'}\n"
+        f"Modus: {chat.get('work_mode') or 'agent'}\n"
+        f"Rechten: {chat.get('permission') or 'vragen'}\n"
+        f"Model: {chat.get('model') or 'auto'}\n"
+        f"Nadenken: {'aan' if chat.get('thinking') else 'uit'}\n"
+        f"Zonder geschiedenis: {'ja' if chat.get('incognito') else 'nee'}"
+    )
+
+
+def _context(chat: dict[str, Any]) -> str:
+    messages = chat.get("messages") or []
+    chars = sum(len(str(msg.get("content") or "")) for msg in messages)
+    return f"{len(messages)} berichten, ongeveer {chars} tekens. /compact maakt het gesprek korter."
+
+
+def _diff() -> str:
+    root = _workspace()
+    if not root:
+        return "Kies eerst een werkmap."
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "diff", "--stat"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except Exception as exc:
+        return f"Wijzigingen konden niet worden gelezen: {exc}"
+    text = ((proc.stdout or "") + (proc.stderr or "")).strip()
+    if proc.returncode != 0:
+        return text or "Deze werkmap is geen git-map, of git ontbreekt."
+    return text or "Geen wijzigingen in de werkmap."
+
+
+def _doctor() -> str:
+    lines = []
+    for label, names in (
+        ("Claude", ["claude"]),
+        ("ChatGPT", ["codex"]),
+        ("Cursor", ["agent", "cursor-agent"]),
+        ("Gemini", ["agy", "gemini"]),
+        ("LM Studio", ["lms"]),
+    ):
+        found = next((name for name in names if shutil.which(name)), "")
+        lines.append(f"{label}: {'gevonden als ' + found if found else 'niet gevonden'}")
+    root = _workspace()
+    lines.append("Werkmap: " + (str(root) if root else "niet gekozen"))
+    if root:
+        lines.append("CLAUDE.md: " + ("aanwezig" if (root / "CLAUDE.md").is_file() else "ontbreekt, /init maakt er een"))
+    lines.append("Login doe je zelf met het officiële programma. Deze controle leest geen wachtwoord en geen token.")
+    return "\n".join(lines)
+
+
+def _mcp() -> str:
+    binary = shutil.which("claude")
+    if not binary:
+        return "Het Claude-programma is niet gevonden. MCP-servers van Claude blijven in dat programma."
+    try:
+        proc = subprocess.run(
+            [binary, "mcp", "list"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+    except Exception as exc:
+        return f"De MCP-lijst kon niet worden gelezen: {exc}"
+    text = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+    return text[:4000] or "Het Claude-programma gaf geen MCP-lijst terug."
+
+
+def _skills() -> str:
+    from app.skills import public
+
+    data = public()
+    names = [str(item.get("name")) for item in data.get("skills") or [] if item.get("enabled")]
+    if not names:
+        return "Er staan geen skills aan."
+    return "Skills aan:\n" + "\n".join(names[:40])
+
+
+def _style(chat: dict[str, Any], arg: str) -> str:
+    choice = arg.lower()
+    allowed = {"gewoon", "kort", "uitleg", "formeel", "eigen"}
+    if not choice:
+        return "Stijl is nu " + str(chat.get("style") or "gewoon") + ". Kies gewoon, kort, uitleg, formeel of eigen."
+    if choice not in allowed:
+        return "Kies gewoon, kort, uitleg, formeel of eigen."
+    chat["style"] = choice
+    store.save_chat(chat)
+    return "Stijl staat op " + choice + "."
+
+
+def _project(chat: dict[str, Any], arg: str) -> str:
+    if not arg or arg.lower() in {"geen", "uit"}:
+        chat["project_id"] = ""
+        store.save_chat(chat)
+        return "Dit gesprek hoort bij geen project."
+    project = projects.find_project(arg)
+    if not project:
+        project = projects.save_project({"name": arg})
+    chat["project_id"] = project["id"]
+    store.save_chat(chat)
+    return "Dit gesprek hoort bij project " + project["name"] + "."

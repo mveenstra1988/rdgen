@@ -12,12 +12,36 @@ SYSTEM = (
 )
 
 
+STYLES = {
+    "kort": "Antwoord kort. Geen lange inleiding.",
+    "uitleg": "Leg het uit in gewone stappen, zodat iemand zonder voorkennis het kan volgen.",
+    "formeel": "Schrijf formeel en zakelijk.",
+}
+
+
 def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[dict[str, str]]:
     system = SYSTEM
     instructions = (settings_mod.load().get("instructions") or "").strip()
     if instructions:
         system += "\n\nVaste instructies:\n" + instructions
-    memory = tools.memory_text()
+    style = STYLES.get(str(chat.get("style") or ""))
+    if style:
+        system += "\n\nStijl:\n" + style
+    custom = (settings_mod.load().get("custom_style") or "").strip()
+    if custom and chat.get("style") == "eigen":
+        system += "\n\nEigen stijl:\n" + custom
+    if chat.get("thinking"):
+        system += "\n\nDenk de vraag eerst goed door. Zet alleen het eindantwoord in je bericht."
+    from app.commands import workspace_notes
+    from app.projects import prompt_block as project_prompt
+
+    project_text = project_prompt(str(chat.get("project_id") or ""))
+    if project_text:
+        system += "\n\n" + project_text
+    notes = workspace_notes()
+    if notes:
+        system += "\n\n" + notes
+    memory = "" if chat.get("incognito") or chat.get("customer") else tools.memory_text()
     if memory:
         system += "\n\nOnthouden:\n" + memory
     system += "\n\n" + tools.TOOL_HELP
@@ -62,6 +86,9 @@ async def answer_turn(
     allow_changes: bool = False,
     customer: bool = False,
     task: str | None = None,
+    research: bool = False,
+    thinking: bool = False,
+    style: str | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     chat = store.get_chat(chat_id)
     if not chat:
@@ -76,6 +103,58 @@ async def answer_turn(
         return {"type": "step", "text": text_step}
 
     yield step("Vraag ontvangen.")
+    if style in {"gewoon", "kort", "uitleg", "formeel", "eigen"}:
+        chat["style"] = style
+    if thinking:
+        chat["thinking"] = True
+    store.save_chat(chat)
+    if chat.get("model") and chat.get("model") != "auto" and (not pinned or pinned == "auto"):
+        pinned = str(chat.get("model"))
+    permission = str(chat.get("permission") or "vragen")
+    if permission == "plan":
+        work_mode = "plan"
+    elif permission == "wijzigingen" and allow_changes:
+        work_mode = "agent"
+
+    from app.commands import parse, run
+
+    parsed = parse(text)
+    side = False
+    if parsed:
+        name, arg = parsed
+        yield step("Commando /" + name + ".")
+        outcome = run(chat, name, arg, customer=customer)
+        if outcome.get("continue"):
+            text = str(outcome["continue"])
+            if outcome.get("work_mode"):
+                work_mode = str(outcome["work_mode"])
+            research = research or bool(outcome.get("research"))
+            side = bool(outcome.get("side"))
+            chat = store.get_chat(chat_id) or chat
+        else:
+            reply = str(outcome.get("reply") or "")
+            target_id = str(outcome.get("open_chat") or chat_id)
+            target = store.get_chat(target_id) or chat
+            if not outcome.get("open_chat"):
+                target.setdefault("messages", []).append({"id": uuid.uuid4().hex[:10], "role": "user", "content": text})
+            message = {
+                "id": uuid.uuid4().hex[:10],
+                "role": "assistant",
+                "content": reply,
+                "route": {"reason": "Commando", "model_label": "", "steps": steps},
+                "steps": steps,
+            }
+            target.setdefault("messages", []).append(message)
+            store.save_chat(target)
+            yield {"type": "replace", "text": reply}
+            yield {
+                "type": "done",
+                "message": message,
+                "chat": {"id": target["id"], "title": target.get("title") or "Nieuwe chat"},
+                "reload": bool(outcome.get("reload") or outcome.get("open_chat")),
+            }
+            return
+
     chat["customer"] = bool(customer)
     if customer:
         yield step("Klantwerk. Dit blijft gescheiden van intern geheugen.")
@@ -100,8 +179,18 @@ async def answer_turn(
     if notes:
         text = text + "\n\n" + "\n\n".join(notes)
         yield step(f"{len(notes)} bijlage gelezen.")
-    chat.setdefault("messages", []).append({"id": uuid.uuid4().hex[:10], "role": "user", "content": text})
-    if chat.get("title") in {None, "", "Nieuwe chat"}:
+    if research:
+        from app.commands import gather_research
+
+        yield step("Onderzoek zoekt bronnen.")
+        sources = gather_research(text)
+        text = text + "\n\nMaak een verslag met bronnen. Gebruik deze zoekresultaten:\n" + sources
+        yield step("Bronnen zijn binnen.")
+    if side:
+        yield step("Zijvraag. Die komt niet in het gesprek.")
+    else:
+        chat.setdefault("messages", []).append({"id": uuid.uuid4().hex[:10], "role": "user", "content": text})
+    if not side and chat.get("title") in {None, "", "Nieuwe chat"}:
         chat["title"] = text[:48]
     store.save_chat(chat)
 
@@ -125,8 +214,9 @@ async def answer_turn(
             "route": {"reason": str(exc), "model_label": "", "steps": steps},
             "steps": steps,
         }
-        chat["messages"].append(message)
-        store.save_chat(chat)
+        if not side:
+            chat["messages"].append(message)
+            store.save_chat(chat)
         yield {"type": "done", "message": message, "chat": {"id": chat["id"], "title": chat["title"]}}
         return
     yield {"type": "route", "route": _public_route(decision)}
@@ -134,6 +224,8 @@ async def answer_turn(
 
     workspace = (settings_mod.load().get("workspace") or "").strip()
     history = _history(chat, workspace, text)
+    if side:
+        history.append({"role": "user", "content": text})
     from app.privacy import prepare, restore
 
     history, privacy = prepare(history)
@@ -188,8 +280,8 @@ async def answer_turn(
                 break
             results = []
             for name, payload in calls[:4]:
-                if name == "remember" and customer:
-                    results.append("remember: Klantwerk gaat niet naar het algemene geheugen.")
+                if name == "remember" and (customer or chat.get("incognito")):
+                    results.append("remember: Klantwerk en een gesprek zonder geschiedenis gaan niet naar het algemene geheugen.")
                     continue
                 if not workspace and name not in {"web_search", "remember"}:
                     results.append(f"{name}: Kies eerst een werkmap.")
@@ -251,8 +343,9 @@ async def answer_turn(
         "route": route,
         "steps": steps,
     }
-    chat["messages"].append(message)
-    store.save_chat(chat)
+    if not side:
+        chat["messages"].append(message)
+        store.save_chat(chat)
     from app.audit import write as audit_write
 
     audit_write(

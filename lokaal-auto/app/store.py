@@ -22,40 +22,69 @@ def _write(path, data) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def list_chats() -> list[dict[str, Any]]:
+def _all() -> list[dict[str, Any]]:
     chats = _read(chats_path(), [])
-    if not isinstance(chats, list):
-        return []
+    return chats if isinstance(chats, list) else []
+
+
+def list_chats(query: str = "", project_id: str = "", include_incognito: bool = False) -> list[dict[str, Any]]:
+    chats = _all()
     chats.sort(key=lambda c: c.get("updated") or 0, reverse=True)
-    return [
-        {
-            "id": c.get("id"),
-            "title": c.get("title") or "Nieuwe chat",
-            "updated": c.get("updated"),
-        }
-        for c in chats
-        if isinstance(c, dict) and c.get("id")
-    ]
+    needle = (query or "").strip().lower()
+    found = []
+    for chat in chats:
+        if not isinstance(chat, dict) or not chat.get("id"):
+            continue
+        if chat.get("incognito") and not include_incognito:
+            continue
+        if project_id and chat.get("project_id") != project_id:
+            continue
+        blob = str(chat.get("title") or "")
+        if needle:
+            blob += " " + " ".join(str(msg.get("content") or "") for msg in chat.get("messages") or [])
+            if needle not in blob.lower():
+                continue
+        found.append(
+            {
+                "id": chat.get("id"),
+                "title": chat.get("title") or "Nieuwe chat",
+                "updated": chat.get("updated"),
+                "project_id": chat.get("project_id") or "",
+                "style": chat.get("style") or "gewoon",
+            }
+        )
+    return found
 
 
 def get_chat(chat_id: str) -> dict[str, Any] | None:
-    for chat in _read(chats_path(), []):
+    for chat in _all():
         if isinstance(chat, dict) and chat.get("id") == chat_id:
             return chat
     return None
 
 
-def create_chat() -> dict[str, Any]:
-    chats = _read(chats_path(), [])
-    if not isinstance(chats, list):
-        chats = []
+def create_chat(
+    project_id: str = "",
+    style: str = "gewoon",
+    incognito: bool = False,
+    title: str = "Nieuwe chat",
+) -> dict[str, Any]:
+    chats = _all()
     now = time.time()
+    style = style if style in {"gewoon", "kort", "uitleg", "formeel", "eigen"} else "gewoon"
     chat = {
         "id": uuid.uuid4().hex[:12],
-        "title": "Nieuwe chat",
+        "title": title or "Nieuwe chat",
         "created": now,
         "updated": now,
         "messages": [],
+        "project_id": project_id or "",
+        "style": style,
+        "incognito": bool(incognito),
+        "model": "auto",
+        "work_mode": "agent",
+        "permission": "vragen",
+        "thinking": False,
     }
     chats.append(chat)
     _write(chats_path(), chats)
@@ -63,9 +92,7 @@ def create_chat() -> dict[str, Any]:
 
 
 def save_chat(chat: dict[str, Any]) -> dict[str, Any]:
-    chats = _read(chats_path(), [])
-    if not isinstance(chats, list):
-        chats = []
+    chats = _all()
     chat["updated"] = time.time()
     replaced = False
     for i, existing in enumerate(chats):
@@ -80,7 +107,7 @@ def save_chat(chat: dict[str, Any]) -> dict[str, Any]:
 
 
 def delete_chat(chat_id: str) -> None:
-    chats = [c for c in _read(chats_path(), []) if not (isinstance(c, dict) and c.get("id") == chat_id)]
+    chats = [c for c in _all() if not (isinstance(c, dict) and c.get("id") == chat_id)]
     _write(chats_path(), chats)
 
 

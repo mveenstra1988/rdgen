@@ -177,3 +177,20 @@ def memory_text() -> str:
     if not path.is_file():
         return ""
     return path.read_text(encoding="utf-8")[:4000]
+
+
+def memory_write(text: str) -> str:
+    from app.paths import home
+
+    path = home() / "memory.md"
+    path.write_text((text or "").strip()[:8000] + ("\n" if text.strip() else ""), encoding="utf-8")
+    return "Geheugen bewaard."
+
+
+def memory_clear() -> str:
+    from app.paths import home
+
+    path = home() / "memory.md"
+    if path.is_file():
+        path.write_text("", encoding="utf-8")
+    return "Geheugen geleegd."
