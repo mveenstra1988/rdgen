@@ -62,6 +62,17 @@ def _secret(name: str) -> str:
     return _read_line(GEHEIMEN / name)
 
 
+def _json_secret(name: str) -> dict[str, Any]:
+    path = GEHEIMEN / name
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def _missing(*names: str) -> list[str]:
     return [name for name in names if not (GEHEIMEN / name).is_file()]
 
@@ -141,7 +152,7 @@ def catalog() -> list[dict[str, Any]]:
             "directadmin",
             "DirectAdmin",
             da_urls,
-            ["web1-da-admin.txt"],
+            ["web1-da-vitoffice.txt"],
             True,
             "Web1 en VIT Hosting. Login met bestaande DA-bestanden.",
         ),
@@ -164,8 +175,8 @@ def catalog() -> list[dict[str, Any]]:
         _item(
             "proxmox",
             "Proxmox",
-            env.get("PVE_HOSTS") or "https://10.20.1.123:8006",
-            ["pve-hq-mcp-token.txt"],
+            "https://10.20.1.121:8006",
+            ["pve-mini01-monitoring-token.json"],
             True,
             "HQ-cluster via bestaande API-toegang.",
         ),
@@ -204,8 +215,8 @@ def catalog() -> list[dict[str, Any]]:
         _item(
             "backup",
             "VIT Backup",
-            env.get("VIT_BACKUP_URL") or "https://10.20.60.29:8007",
-            ["backupcentrum-api-token.txt"],
+            "https://10.20.1.186:8007",
+            ["pve-mini01-pbs01-nas-token.json"],
             True,
             "Backupcentrum PBS.",
         ),
@@ -220,7 +231,7 @@ def catalog() -> list[dict[str, Any]]:
         _item(
             "grafana",
             "Grafana",
-            "https://10.20.60.13:3000",
+            "https://grafana.vitwerkplek.nl",
             ["grafana-admin.txt"],
             True,
             "Grafana, gebruiker admin.",
@@ -251,6 +262,28 @@ def catalog() -> list[dict[str, Any]]:
             if row["id"] == "unifi":
                 row["missing"] = []
                 row["ready"] = True
+    da_files = [
+        "web1-da-vitoffice.txt",
+        "web1-da-admin.txt",
+        "servicehub-da-adminmaarten.txt",
+        "servicehub-da-embed-adminmveenstra.key",
+        "servicehub-da-embed-adminmaarten.key",
+    ]
+    if any((GEHEIMEN / name).is_file() for name in da_files):
+        for row in rows:
+            if row["id"] == "directadmin":
+                row["missing"] = []
+                row["ready"] = True
+    if (GEHEIMEN / "pve-mini01-monitoring-token.json").is_file() or (GEHEIMEN / "pve-hq-mcp-token.txt").is_file():
+        for row in rows:
+            if row["id"] == "proxmox":
+                row["missing"] = []
+                row["ready"] = True
+    if any((GEHEIMEN / name).is_file() for name in ("pve-mini01-pbs01-nas-token.json", "pve-nas01-pbs01-nas-token.json", "backupcentrum-api-token.txt")):
+        for row in rows:
+            if row["id"] == "backup":
+                row["missing"] = []
+                row["ready"] = True
     return rows
 
 
@@ -274,10 +307,15 @@ def _da_accounts() -> list[dict[str, str]]:
         {"id": "web1-admin", "host": "web1", "user": "admin", "file": "web1-da-admin.txt"},
         {"id": "web1-vitoffice", "host": "web1", "user": "vitoffice", "file": "web1-da-vitoffice.txt"},
         {"id": "web1-adminmveenstra", "host": "web1", "user": "adminmveenstra", "file": "servicehub-da-adminmveenstra.txt"},
+        {"id": "web1-adminmveenstra-embed", "host": "web1", "user": "adminmveenstra", "file": "servicehub-da-embed-adminmveenstra.key"},
         {"id": "web1-adminmaarten", "host": "web1", "user": "adminmaarten", "file": "servicehub-da-adminmaarten.txt"},
+        {"id": "web1-adminmaarten-embed", "host": "web1", "user": "adminmaarten", "file": "servicehub-da-embed-adminmaarten.key"},
         {"id": "web1-sitebeheer", "host": "web1", "user": "sitebeheer", "file": "sitebeheer-da-loginkey.txt"},
         {"id": "vithosting-portaal", "host": "vithosting", "user": "adminmveenstra", "file": "mijn-vithosting-da-klantportaal.key"},
         {"id": "vithosting-admin", "host": "vithosting", "user": "admin", "file": "web1-da-admin.txt"},
+        {"id": "vithosting-vitoffice", "host": "vithosting", "user": "vitoffice", "file": "web1-da-vitoffice.txt"},
+        {"id": "vithosting-adminmveenstra-embed", "host": "vithosting", "user": "adminmveenstra", "file": "servicehub-da-embed-adminmveenstra.key"},
+        {"id": "vithosting-adminmaarten", "host": "vithosting", "user": "adminmaarten", "file": "servicehub-da-adminmaarten.txt"},
     ]
 
 
@@ -415,47 +453,77 @@ def _remote_api(path: str) -> Any:
         raise RuntimeError("VIT Remote Manager gaf geen JSON terug.") from exc
 
 
+def _pve_tokens(kind: str) -> list[tuple[str, str]]:
+    env = _ops()
+    found: list[tuple[str, str]] = []
+    if kind == "proxmox-dc":
+        secret = _secret("pve-nldw4-hub-token.txt")
+        token_id = env.get("PVE_DC_TOKEN_ID") or "mcp@pve!vit-ai-hub"
+        if secret:
+            found.append((token_id, secret))
+        return found
+    mini = _json_secret("pve-mini01-monitoring-token.json")
+    mini_id = str(mini.get("full-tokenid") or "")
+    mini_secret = str(mini.get("value") or "")
+    if mini_id and mini_secret:
+        found.append((mini_id, mini_secret))
+    secret = _secret("pve-hq-mcp-token.txt")
+    token_id = env.get("PVE_TOKEN_ID") or "mcp@pve!mcp-server"
+    if secret:
+        found.append((token_id, secret))
+    mon = _secret("pve-hq-monitoring-token.txt")
+    if mon:
+        found.append(("monitoring@pve!prom", mon))
+    return found
+
+
 def _pve(kind: str) -> dict[str, Any]:
     env = _ops()
     if kind == "proxmox-dc":
         hosts = [part.strip() for part in (env.get("PVE_DC_HOSTS") or "https://10.20.60.200:8006").split(",") if part.strip()]
-        token_id = env.get("PVE_DC_TOKEN_ID") or "mcp@pve!vit-ai-hub"
-        secret_file = "pve-nldw4-hub-token.txt"
+        missing = "pve-nldw4-hub-token.txt"
     else:
-        hosts = [part.strip() for part in (env.get("PVE_HOSTS") or "https://10.20.1.123:8006,https://10.20.1.20:8006").split(",") if part.strip()]
-        token_id = env.get("PVE_TOKEN_ID") or "mcp@pve!mcp-server"
-        secret_file = "pve-hq-mcp-token.txt"
-    secret = _secret(secret_file)
-    if not secret:
-        raise RuntimeError("Losgekoppeld. Ontbreekt: " + secret_file)
+        hosts = ["https://10.20.1.121:8006"]
+        for part in (env.get("PVE_HOSTS") or "").split(","):
+            host = part.strip()
+            if host and host not in hosts:
+                hosts.append(host)
+        missing = "pve-mini01-monitoring-token.json"
+    tokens = _pve_tokens(kind)
+    if not tokens:
+        raise RuntimeError("Losgekoppeld. Ontbreekt: " + missing)
     httpx = _http()
-    headers = {"Authorization": f"PVEAPIToken={token_id}={secret}"}
     last_error = "Proxmox is niet bereikbaar."
+    reachable = False
     for host in hosts:
-        try:
-            version = httpx.get(host.rstrip("/") + "/api2/json/version", headers=headers, timeout=6.0, verify=False)
-        except Exception:
-            last_error = "Proxmox is niet bereikbaar."
-            continue
-        if version.status_code >= 400:
-            last_error = "Proxmox weigerde de bestaande toegang."
-            continue
-        nodes = httpx.get(host.rstrip("/") + "/api2/json/nodes", headers=headers, timeout=12.0, verify=False)
-        names = []
-        try:
-            payload = nodes.json()
-            for item in payload.get("data") or []:
-                if isinstance(item, dict) and item.get("node"):
-                    names.append(str(item.get("node")))
-        except ValueError:
+        for token_id, secret in tokens:
+            headers = {"Authorization": f"PVEAPIToken={token_id}={secret}"}
+            try:
+                version = httpx.get(host.rstrip("/") + "/api2/json/version", headers=headers, timeout=6.0, verify=False)
+            except Exception:
+                continue
+            reachable = True
+            if version.status_code >= 400:
+                last_error = "Proxmox weigerde de bestaande toegang."
+                continue
+            nodes = httpx.get(host.rstrip("/") + "/api2/json/nodes", headers=headers, timeout=12.0, verify=False)
             names = []
-        data = {}
-        try:
-            data = version.json().get("data") or {}
-        except ValueError:
+            try:
+                payload = nodes.json()
+                for item in payload.get("data") or []:
+                    if isinstance(item, dict) and item.get("node"):
+                        names.append(str(item.get("node")))
+            except ValueError:
+                names = []
             data = {}
-        return {"ok": True, "host": host, "version": data.get("version"), "nodes": names}
-    raise RuntimeError(last_error)
+            try:
+                data = version.json().get("data") or {}
+            except ValueError:
+                data = {}
+            return {"ok": True, "host": host, "version": data.get("version"), "nodes": names}
+    if reachable:
+        raise RuntimeError(last_error)
+    raise RuntimeError("Proxmox is niet bereikbaar.")
 
 
 def _nextcloud() -> dict[str, Any]:
@@ -534,24 +602,38 @@ def _unifi() -> dict[str, Any]:
     return {"ok": True, "url": url, "user": name}
 
 
+def _backup_headers() -> list[dict[str, str]]:
+    headers: list[dict[str, str]] = []
+    mini = _json_secret("pve-mini01-pbs01-nas-token.json")
+    user = str(mini.get("username") or "")
+    password = str(mini.get("password") or "")
+    if user and password:
+        headers.append({"Authorization": f"PBSAPIToken={user}:{password}"})
+    nas = _json_secret("pve-nas01-pbs01-nas-token.json")
+    token_id = str(nas.get("tokenid") or "")
+    value = str(nas.get("value") or "")
+    if token_id and value:
+        headers.append({"Authorization": f"PBSAPIToken={token_id}:{value}"})
+    secret = _secret("backupcentrum-api-token.txt")
+    if secret:
+        hub_id = (_ops().get("VIT_BACKUP_TOKEN_ID") or "vit-hub-ro@pbs!hub").strip()
+        headers.append({"Authorization": f"PBSAPIToken={hub_id}:{secret}"})
+    return headers
+
+
 def _backup() -> dict[str, Any]:
     env = _ops()
-    urls = []
-    primary = (env.get("VIT_BACKUP_URL") or "https://10.20.60.29:8007").rstrip("/")
-    for item in (primary, "https://10.20.60.29:8007", "https://10.20.1.186:8007"):
-        if item not in urls:
-            urls.append(item)
-    secret = _secret("backupcentrum-api-token.txt")
-    if not secret:
-        raise RuntimeError("Losgekoppeld. Ontbreekt: backupcentrum-api-token.txt")
+    urls = ["https://10.20.1.186:8007"]
+    primary = (env.get("VIT_BACKUP_URL") or "").rstrip("/")
+    if primary and primary not in urls:
+        urls.append(primary)
+    headers_try = _backup_headers()
+    if not headers_try:
+        missing = "pve-mini01-pbs01-nas-token.json"
+        if not (GEHEIMEN / "pve-nas01-pbs01-nas-token.json").is_file() and not (GEHEIMEN / "backupcentrum-api-token.txt").is_file():
+            raise RuntimeError("Losgekoppeld. Ontbreekt: " + missing)
+        raise RuntimeError("Losgekoppeld. Ontbreekt: " + missing)
     httpx = _http()
-    token_id = (env.get("VIT_BACKUP_TOKEN_ID") or "vit-hub-ro@pbs!hub").strip()
-    headers_try = [
-        {"Authorization": f"PBSAPIToken={token_id}={secret}"},
-        {"Authorization": f"PBSAPIToken={token_id}:{secret}"},
-        {"Authorization": "Bearer " + secret},
-    ]
-    last = 0
     reachable = False
     for url in urls:
         for headers in headers_try:
@@ -560,7 +642,6 @@ def _backup() -> dict[str, Any]:
             except Exception:
                 continue
             reachable = True
-            last = response.status_code
             if response.status_code < 400:
                 version = ""
                 try:
@@ -578,20 +659,27 @@ def _grafana() -> dict[str, Any]:
     if not secret:
         raise RuntimeError("Losgekoppeld. Ontbreekt: grafana-admin.txt")
     httpx = _http()
-    response = httpx.get(
-        "https://10.20.60.13:3000/api/org",
-        auth=("admin", secret),
-        timeout=12.0,
-        verify=False,
-    )
-    if response.status_code >= 400:
-        raise RuntimeError("Grafana weigerde de bestaande login.")
-    name = ""
-    try:
-        name = str((response.json() or {}).get("name") or "")
-    except ValueError:
+    last_error = "Grafana is niet bereikbaar."
+    for url in ("https://grafana.vitwerkplek.nl", "https://10.20.60.13:3000"):
+        try:
+            response = httpx.get(
+                url + "/api/org",
+                auth=("admin", secret),
+                timeout=8.0,
+                verify=False,
+            )
+        except Exception:
+            continue
+        if response.status_code >= 400:
+            last_error = "Grafana weigerde de bestaande login."
+            continue
         name = ""
-    return {"ok": True, "url": "https://10.20.60.13:3000", "org": name}
+        try:
+            name = str((response.json() or {}).get("name") or "")
+        except ValueError:
+            name = ""
+        return {"ok": True, "url": url, "org": name}
+    raise RuntimeError(last_error)
 
 
 def _npm() -> dict[str, Any]:

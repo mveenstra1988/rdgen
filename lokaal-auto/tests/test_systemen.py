@@ -24,7 +24,7 @@ def test_catalog_names_missing_secret_and_hides_values(tmp_path, monkeypatch):
     monkeypatch.setattr(vit_systemen, "OPS_ENV", empty / "ops.env")
     rows = {item["id"]: item for item in vit_systemen.catalog()}
     assert rows["directadmin"]["ready"] is False
-    assert "web1-da-admin.txt" in rows["directadmin"]["missing"]
+    assert "web1-da-vitoffice.txt" in rows["directadmin"]["missing"]
     assert rows["remote"]["ready"] is False
     assert "sleutelbos-noodbeheer-token.txt" in rows["remote"]["missing"]
     dumped = str(rows).lower()

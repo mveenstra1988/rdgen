@@ -55,7 +55,10 @@ def cli_inventory() -> list[dict[str, Any]]:
                 "name": label,
                 "present": bool(binary),
                 "ready": bool(item.get("available") or item.get("ready")),
-                "detail": str(item.get("detail") or ("gevonden" if binary else "niet gevonden")),
+                "detail": (
+                    str(item.get("detail") or ("gevonden" if binary else "niet gevonden"))
+                    + ("" if (item.get("available") or item.get("ready") or not binary) else ". Log in met " + login)
+                ),
                 "login": login,
             }
         )

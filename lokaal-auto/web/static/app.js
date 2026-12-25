@@ -2399,7 +2399,7 @@ async function loadKoppelingen() {
   try {
     const data = await api("/api/koppelingen");
     const lines = [];
-    (data.cli || []).forEach((item) => lines.push(item.name + ": " + item.detail));
+    (data.cli || []).forEach((item) => lines.push(item.name + ": " + item.detail + (!item.ready && item.login ? " (" + item.login + ")" : "")));
     lines.push("MCP: " + ((data.mcp || []).map((item) => item.name).join(", ") || "geen"));
     lines.push("SSH: " + ((data.ssh_hosts || []).slice(0, 12).join(", ") || "geen"));
     if ((data.needs_login || []).length) lines.push("Nog inloggen: " + data.needs_login.join(", "));

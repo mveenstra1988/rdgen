@@ -76,7 +76,12 @@ def cli_status() -> dict[str, Any]:
                         except json.JSONDecodeError:
                             ready = proc.returncode == 0
                     else:
-                        ready = proc.returncode == 0
+                        text = ((proc.stdout or "") + "\n" + (proc.stderr or "")).lower()
+                        logged_out = any(
+                            phrase in text
+                            for phrase in ("not logged in", "not signed in", "niet ingelogd", "logged out")
+                        )
+                        ready = proc.returncode == 0 and not logged_out
                     detail = "ingelogd" if ready else "niet ingelogd"
                 except Exception:
                     detail = "status onbekend"
