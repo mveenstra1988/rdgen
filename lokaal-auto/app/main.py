@@ -86,6 +86,7 @@ class ChatIn(BaseModel):
     tone: str | None = None
     companion: str | None = None
     scope_files: bool = True
+    choice: bool = False
 
 
 class ChatCreateIn(BaseModel):
@@ -122,6 +123,7 @@ class ProjectIn(BaseModel):
     brand_font: str | None = None
     brand_tone: str | None = None
     customer: bool | None = None
+    dossier: dict[str, Any] | None = None
 
 
 class MemoryIn(BaseModel):
@@ -380,6 +382,7 @@ async def send_message(chat_id: str, body: ChatIn):
                 body.tone,
                 body.companion,
                 body.scope_files,
+                body.choice,
             ):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception as exc:
@@ -1015,6 +1018,7 @@ class BouwIn(BaseModel):
     table: str = ""
     html: str = ""
     query: str = ""
+    project_id: str = ""
 
 
 @app.get("/api/bouw")
@@ -1135,6 +1139,76 @@ async def bouw_check():
         return bouw.checklist(_bouw_root())
     except RuntimeError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/bouw/oplevering")
+async def bouw_oplevering(body: BouwIn):
+    from app.projects import get_project
+    from app.werk import delivery
+
+    try:
+        return delivery(_bouw_root(), get_project(body.project_id), shots=True)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/dagstart")
+async def dagstart():
+    from app.werk import day_start
+
+    return day_start()
+
+
+@app.post("/api/screen")
+async def read_screen():
+    from app.werk import read_screen as capture_screen
+
+    return capture_screen()
+
+
+@app.get("/api/screen/shot")
+async def screen_shot():
+    from app.werk import screen_shot as shot_file
+
+    try:
+        return FileResponse(shot_file())
+    except RuntimeError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+class SplitIn(BaseModel):
+    text: str = ""
+
+
+@app.post("/api/split")
+async def split_answer(body: SplitIn):
+    from app.werk import split_customer
+
+    return split_customer(body.text)
+
+
+class ChooseIn(BaseModel):
+    message_id: str
+    which: str
+
+
+@app.post("/api/chats/{chat_id}/choose")
+async def choose_answer(chat_id: str, body: ChooseIn):
+    chat = store.get_chat(chat_id)
+    if not chat:
+        raise HTTPException(404, "Chat niet gevonden.")
+    for msg in chat.get("messages") or []:
+        if msg.get("id") != body.message_id:
+            continue
+        choices = msg.get("choices") or {}
+        picked = choices.get("tweede") if body.which == "tweede" else choices.get("eerste")
+        if not picked:
+            raise HTTPException(400, "Er is geen tweede antwoord om te kiezen.")
+        msg["content"] = str(picked.get("text") or "")
+        msg["chosen"] = body.which
+        store.save_chat(chat)
+        return msg
+    raise HTTPException(404, "Bericht niet gevonden.")
 
 
 @app.post("/api/bouw/data")

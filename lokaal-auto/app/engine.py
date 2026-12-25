@@ -149,6 +149,7 @@ async def answer_turn(
     tone: str | None = None,
     companion: str | None = None,
     scope_files: bool = True,
+    choice: bool = False,
 ) -> AsyncIterator[dict[str, Any]]:
     chat = store.get_chat(chat_id)
     if not chat:
@@ -579,6 +580,52 @@ async def answer_turn(
         draft = draft.rstrip() + "\n\n" + str(picture.get("url"))
         yield {"type": "replace", "text": draft}
 
+    choice_pack = None
+    if choice and draft and "Geen model gaf antwoord" not in draft:
+        second = next((item for item in chain if item.get("id") != used.get("id")), None)
+        if second is None:
+            yield step("Er is geen tweede model voor een keuze.")
+        else:
+            yield step(f"{second.get('label')} geeft een tweede antwoord.")
+            try:
+                other = restore(await _collect({**second, "work_mode": mode}, history), scrambler)
+            except Exception:
+                other = ""
+            if other:
+                from app.werk import disagreements
+
+                choice_pack = {
+                    "eerste": {"label": used.get("label"), "text": draft},
+                    "tweede": {"label": second.get("label"), "text": other},
+                    "verschil": disagreements(draft, other),
+                }
+                yield {"type": "choice", "choice": choice_pack}
+                yield step("Kies welk antwoord blijft. De app toont alleen waar ze verschillen.")
+
+    split = None
+    if customer and draft:
+        from app.werk import split_customer
+
+        split = split_customer(draft)
+        yield {"type": "split", "customer": split["customer"], "internal": split["internal"]}
+        yield step("Klanttekst en interne tekst staan apart.")
+
+    delivery_report = None
+    if allow_changes and workspace:
+        from pathlib import Path as _Path
+
+        if (_Path(workspace) / "index.html").is_file():
+            from app.projects import get_project
+            from app.werk import delivery
+
+            try:
+                delivery_report = delivery(workspace, get_project(str(chat.get("project_id") or "")), shots=False)
+                bad = [item["name"] for item in delivery_report.get("items") or [] if not item.get("ok")]
+                yield step("Oplevering nagelopen: " + ("alles goed." if not bad else "open: " + ", ".join(bad)))
+                yield {"type": "delivery", "report": delivery_report}
+            except Exception as exc:
+                yield step("Oplevering nalopen lukte niet: " + str(exc))
+
     route = _public_route(decision)
     route["model_id"] = used.get("id")
     route["model_label"] = used.get("label")
@@ -609,6 +656,13 @@ async def answer_turn(
         "route": route,
         "steps": steps,
     }
+    if choice_pack:
+        message["choices"] = choice_pack
+    if split:
+        message["customer_text"] = split["customer"]
+        message["internal_text"] = split["internal"]
+    if delivery_report:
+        message["delivery"] = delivery_report
     if not side:
         if "Geen model gaf antwoord" not in draft:
             chat["resume"] = ""
@@ -618,6 +672,10 @@ async def answer_turn(
         chat["messages"].append(message)
         update_brief(chat)
         store.save_chat(chat)
+        if chat.get("project_id") and not chat.get("incognito"):
+            from app.werk import remember_turn
+
+            remember_turn(str(chat.get("project_id") or ""), user_asked, draft, customer=customer)
         from app.shared import remember_turn
 
         if chat.get("role") not in {"leider", "sub"}:

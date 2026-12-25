@@ -55,7 +55,7 @@ function renderMarkdown(text) {
 }
 
 function showEmpty() {
-  els.thread.innerHTML = `<div class="empty"><h2>Waar wil je aan werken?</h2><div class="start-choices"><button type="button" data-start="vraag">Vragen</button><button type="button" data-start="site">Website bouwen</button><button type="button" data-start="storing">Storing oppakken</button></div></div>`;
+  els.thread.innerHTML = `<div class="empty"><h2>Waar wil je aan werken?</h2><div class="start-choices"><button type="button" data-start="vraag">Vragen</button><button type="button" data-start="site">Website bouwen</button><button type="button" data-start="storing">Storing oppakken</button><button type="button" data-start="dag">Dagstart</button></div><div id="day-start" class="hint"></div></div>`;
   bindStartChoices();
 }
 
@@ -72,6 +72,7 @@ function bindStartChoices() {
         state.task = "storing";
         els.input.placeholder = "Wat is de storing?";
       }
+      if (kind === "dag") showDayStart();
       els.input.focus();
     });
   });
@@ -90,6 +91,16 @@ function addMessage(msg) {
   const steps = msg.steps || msg.route?.steps || [];
   for (const step of steps) addStep(wrap, step);
   foldSteps(wrap, Boolean(msg.content));
+  if (msg.customer_text) {
+    const split = document.createElement("div");
+    split.className = "card";
+    split.innerHTML = `<strong>Klanttekst</strong><p></p><strong>Intern</strong><p></p>`;
+    split.querySelectorAll("p")[0].textContent = msg.customer_text;
+    split.querySelectorAll("p")[1].textContent = msg.internal_text || "Geen interne tekst.";
+    wrap.appendChild(split);
+  }
+  if (msg.choices && !msg.chosen) renderChoice(wrap, msg);
+  if (msg.delivery) renderDelivery(wrap, msg.delivery);
   const imageHit = String(msg.content || "").match(/\/api\/images\/[A-Za-z0-9._-]+/);
   if (imageHit) {
     const img = document.createElement("img");
@@ -288,6 +299,11 @@ async function refreshProjects() {
     document.getElementById("project-memory").value = chosen.memory_mode || "default";
     document.getElementById("project-customer").checked = Boolean(chosen.customer);
     document.getElementById("project-files").textContent = (chosen.files || []).map((item) => item.name).join(", ");
+    const dossier = chosen.dossier || {};
+    document.getElementById("project-dossier-goal").value = dossier.goal || chosen.goal || "";
+    document.getElementById("project-decisions").value = (dossier.decisions || []).join("\n");
+    document.getElementById("project-open").value = (dossier.open || []).join("\n");
+    document.getElementById("project-promised").value = (dossier.promised || []).join("\n");
   }
   document.querySelector(".rail-label").classList.toggle("customer", Boolean(chosen && chosen.customer));
   const carry = document.getElementById("project-carry");
@@ -470,6 +486,12 @@ document.getElementById("project-save").addEventListener("click", async () => {
         instructions: document.getElementById("project-instructions").value,
         memory_mode: document.getElementById("project-memory").value,
         customer: document.getElementById("project-customer").checked,
+        dossier: {
+          goal: document.getElementById("project-dossier-goal").value,
+          decisions: document.getElementById("project-decisions").value.split("\n"),
+          open: document.getElementById("project-open").value.split("\n"),
+          promised: document.getElementById("project-promised").value.split("\n"),
+        },
       }),
     });
     msg.textContent = "Project bewaard.";
@@ -717,6 +739,7 @@ async function sendQuestion(text, attachments, task) {
         live_search: document.getElementById("search-on").checked,
         deepsearch: document.getElementById("deepsearch-on").checked,
         together: document.getElementById("together-on").checked,
+        choice: document.getElementById("choice-on").checked,
         tone: document.getElementById("tone-pick").value,
         companion: document.getElementById("companion-pick").value,
       }),
@@ -781,6 +804,14 @@ async function sendQuestion(text, attachments, task) {
         } else if (event.type === "done") {
           els.title.textContent = event.chat.title;
           if (event.changes && event.changes.length) showChatChanges(event.changes);
+          if (event.message.choices && !event.message.chosen) renderChoice(pending, event.message);
+          if (event.message.customer_text) {
+            const split = document.createElement("div");
+            split.className = "card";
+            split.textContent = "Klanttekst: " + event.message.customer_text;
+            pending.appendChild(split);
+          }
+          if (event.message.delivery) renderDelivery(pending, event.message.delivery);
           if (event.reload && event.chat.id) {
             await openChat(event.chat.id);
           }
@@ -1929,6 +1960,73 @@ document.getElementById("bouw-revert").addEventListener("click", () => bouwCall(
 document.getElementById("bouw-git-init").addEventListener("click", () => bouwCall("/api/bouw/git", { kind: "init" }));
 document.getElementById("bouw-git-branch").addEventListener("click", () => bouwCall("/api/bouw/git", { kind: "branch", name: document.getElementById("bouw-branch").value }));
 document.getElementById("bouw-git-commit").addEventListener("click", () => bouwCall("/api/bouw/git", { kind: "commit", text: document.getElementById("bouw-commit").value }));
+function renderChoice(wrap, msg) {
+  const box = document.createElement("div");
+  box.className = "card choice-box";
+  const diff = msg.choices.verschil || {};
+  const lines = [...(diff.alleen_eerste || []).map((item) => "Eerste: " + item), ...(diff.alleen_tweede || []).map((item) => "Tweede: " + item)];
+  box.innerHTML = `<strong>Twee antwoorden</strong><p class="hint"></p><div class="row"></div>`;
+  box.querySelector(".hint").textContent = lines.length ? lines.join(" ") : "De antwoorden zeggen hetzelfde.";
+  for (const [label, which] of [[msg.choices.eerste.label || "Eerste", "eerste"], [msg.choices.tweede.label || "Tweede", "tweede"]]) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ghost";
+    btn.textContent = "Kies " + label;
+    btn.addEventListener("click", async () => {
+      await api(`/api/chats/${state.chatId}/choose`, { method: "POST", body: JSON.stringify({ message_id: msg.id, which }) });
+      await openChat(state.chatId);
+    });
+    box.querySelector(".row").appendChild(btn);
+  }
+  wrap.appendChild(box);
+}
+
+function renderDelivery(wrap, report) {
+  const box = document.createElement("div");
+  box.className = "hint";
+  const bad = (report.items || []).filter((item) => !item.ok);
+  box.textContent = bad.length ? "Oplevering open: " + bad.map((item) => item.name + " (" + item.detail + ")").join(", ") : "Oplevering nagelopen: alles goed.";
+  wrap.appendChild(box);
+}
+
+async function showDayStart() {
+  const data = await api("/api/dagstart");
+  const box = document.getElementById("day-start");
+  if (!box) return;
+  const jobs = (data.jobs || []).map((item) => item.name + (item.open && item.open.length ? ": " + item.open.join(", ") : "")).join(" · ");
+  const waiting = (data.waiting || []).map((item) => item.title).join(", ");
+  const failed = (data.failed || []).map((item) => item.title).join(", ");
+  box.textContent = "Open klussen: " + (jobs || "geen") + ". Wacht op Hervat: " + (waiting || "geen") + ". Gisteren mislukt: " + (failed || "geen") + ".";
+}
+
+document.getElementById("look-screen").addEventListener("click", async () => {
+  const data = await api("/api/screen", { method: "POST", body: "{}" });
+  const note = [data.title, data.text || data.detail].filter(Boolean).join("\n");
+  els.input.value = (els.input.value ? els.input.value + "\n\n" : "") + "Dit staat op het scherm:\n" + note;
+  els.input.focus();
+});
+
+document.getElementById("split-answer").addEventListener("click", async () => {
+  const chat = await api(`/api/chats/${state.chatId}`);
+  const last = [...(chat.messages || [])].reverse().find((msg) => msg.role === "assistant");
+  if (!last) return;
+  const data = await api("/api/split", { method: "POST", body: JSON.stringify({ text: last.content || "" }) });
+  const box = document.getElementById("delivery-report");
+  if (box) box.textContent = "Klanttekst: " + data.customer;
+  els.input.value = data.customer || "";
+});
+
+document.getElementById("bouw-oplevering").addEventListener("click", async () => {
+  const data = await bouwCall("/api/bouw/oplevering", { project_id: state.projectId || "" });
+  const list = document.getElementById("bouw-check-list");
+  list.innerHTML = "";
+  for (const item of (data && data.items) || []) {
+    const row = document.createElement("li");
+    row.textContent = `${item.ok ? "Goed" : "Open"}: ${item.name}. ${item.detail}`;
+    list.appendChild(row);
+  }
+});
+
 document.getElementById("bouw-check").addEventListener("click", async () => {
   const data = await bouwCall("/api/bouw/check", {});
   const list = document.getElementById("bouw-check-list");

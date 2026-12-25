@@ -74,6 +74,7 @@ def save_project(data: dict[str, Any]) -> dict[str, Any]:
         "brand_font": str(data.get("brand_font") if data.get("brand_font") is not None else (current or {}).get("brand_font") or "")[:80],
         "brand_tone": str(data.get("brand_tone") if data.get("brand_tone") is not None else (current or {}).get("brand_tone") or "")[:200],
         "customer": bool(data.get("customer") if data.get("customer") is not None else (current or {}).get("customer")),
+        "dossier": data.get("dossier") if isinstance(data.get("dossier"), dict) else (current or {}).get("dossier") or {},
         "created": (current or {}).get("created") or now,
         "updated": now,
     }
@@ -88,6 +89,9 @@ def save_project(data: dict[str, Any]) -> dict[str, Any]:
             }
         )
     project["files"] = clean_files
+    from app.werk import clean_dossier
+
+    project["dossier"] = clean_dossier(project.get("dossier"), (current or {}).get("dossier") if isinstance((current or {}).get("dossier"), dict) else {})
     if project["memory_mode"] not in {"default", "project"}:
         project["memory_mode"] = "default"
     replaced = False
@@ -142,4 +146,9 @@ def prompt_block(project_id: str, question: str = "") -> str:
         parts.append(f"Projectbestand {name}:\n{piece}")
         if budget <= 0:
             break
+    from app.werk import dossier_text
+
+    dossier = dossier_text(project)
+    if dossier:
+        parts.append(dossier[:1200])
     return "\n\n".join(parts)

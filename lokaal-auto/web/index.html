@@ -78,7 +78,9 @@
               <button type="button" data-start="vraag">Vragen</button>
               <button type="button" data-start="site">Website bouwen</button>
               <button type="button" data-start="storing">Storing oppakken</button>
+              <button type="button" data-start="dag">Dagstart</button>
             </div>
+            <div id="day-start" class="hint"></div>
           </div>
         </div>
         <div id="preview-drag" class="drag" role="separator" aria-label="Preview breder of smaller" hidden></div>
@@ -124,6 +126,8 @@
             <button id="task-storing" class="ghost" type="button">Storing</button>
             <button id="task-offerte" class="ghost" type="button">Offerte</button>
             <button id="task-handover" class="ghost" type="button">Overdracht</button>
+            <button id="look-screen" class="ghost" type="button">Kijk mee</button>
+            <button id="split-answer" class="ghost" type="button">Splits klanttekst</button>
             <button id="speak-answer" class="ghost" type="button">Voorlezen</button>
             <button id="make-image" class="ghost" type="button">Beeld maken</button>
             <button id="make-diagram" class="ghost" type="button">Diagram maken</button>
@@ -177,6 +181,7 @@
             <label class="check"><input id="search-on" type="checkbox"> Zoeken</label>
             <label class="check"><input id="deepsearch-on" type="checkbox"> DeepSearch</label>
             <label class="check"><input id="together-on" type="checkbox"> Samen</label>
+            <label class="check"><input id="choice-on" type="checkbox"> Twee antwoorden</label>
           </div>
         </details>
         <p id="video-note" class="hint"></p>
@@ -412,7 +417,9 @@
         <details class="fold">
           <summary>Oplevercheck</summary>
           <button id="bouw-check" class="ghost" type="button">Check uitvoeren</button>
+          <button id="bouw-oplevering" class="ghost" type="button">Oplevering nalopen</button>
           <ul id="bouw-check-list" class="plain"></ul>
+          <div id="delivery-report" class="hint"></div>
         </details>
         <details class="fold">
           <summary>Terminal</summary>
@@ -537,6 +544,10 @@
           <label class="ghost attach">Projectbestand<input id="project-file" type="file" hidden></label>
           <p id="project-files" class="hint"></p>
           <button id="project-save" class="primary" type="button">Project bewaren</button>
+          <label>Werkdossier<textarea id="project-dossier-goal" rows="2" placeholder="Doel van de klus"></textarea></label>
+          <textarea id="project-decisions" rows="2" placeholder="Besluiten, één per regel"></textarea>
+          <textarea id="project-open" rows="2" placeholder="Nog open, één per regel"></textarea>
+          <textarea id="project-promised" rows="2" placeholder="Beloofd aan de klant, één per regel"></textarea>
           <textarea id="project-goal" rows="2" placeholder="Doel van het project"></textarea>
           <label class="check"><input id="project-auto" type="checkbox"> Leider mag de werkmap wijzigen</label>
           <button id="project-lead" class="primary" type="button">Project laten afronden</button>

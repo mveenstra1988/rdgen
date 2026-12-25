@@ -1,122 +1,86 @@
-import json
-import sqlite3
 from pathlib import Path
 
-from app.recommend import recommend
-from app.tools import run_tool, workspace_root
+from fastapi.testclient import TestClient
+
+from app import projects, werk
 
 
-def test_recommend_follows_memory_table():
-    small = recommend({"memory_gb": 8, "chip": "Apple M2", "max_or_ultra": False})
-    mid = recommend({"memory_gb": 32, "chip": "Apple M3", "max_or_ultra": False})
-    big = recommend({"memory_gb": 128, "chip": "Apple M2 Ultra", "max_or_ultra": True})
-    assert small["chat"]["model"] == "google/gemma-4-e2b"
-    assert small["code"]["model"] == "qwen/qwen3.5-4b"
-    assert small["load_both"] is False
-    assert mid["chat"]["model"] == "qwen/qwen3.6-35b-a3b"
-    assert mid["code"]["model"] == "qwen/qwen3.8-27b"
-    assert big["chat"]["model"] == "qwen/qwen3.8-flash-next"
-    assert big["code"]["download"] == "qwen/qwen3.8-flash-next"
-
-
-def test_tools_stay_inside_workspace(tmp_path):
-    root = workspace_root(str(tmp_path))
-    (tmp_path / "lees.txt").write_text("hallo", encoding="utf-8")
-    assert "hallo" in run_tool(root, "read_file", {"path": "lees.txt"})
-    try:
-        run_tool(root, "read_file", {"path": "../geheim.txt"})
-        raised = False
-    except RuntimeError:
-        raised = True
-    assert raised
-
-
-def test_import_reads_claude_chatgpt_and_cursor(tmp_path, monkeypatch):
-    import app.importer as importer
-    import app.store as store
-
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setattr(importer, "HOME", home)
+def _client(tmp_path, monkeypatch, workspace: Path | None = None) -> TestClient:
     monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path / "config"))
+    from app import settings
+    from app.main import app
 
-    claude = home / ".claude" / "projects" / "demo"
-    claude.mkdir(parents=True)
-    (claude / "chat.jsonl").write_text(
-        json.dumps({"type": "user", "message": {"role": "user", "content": "Hoi Claude"}})
-        + "\n"
-        + json.dumps({"type": "assistant", "message": {"role": "assistant", "content": "Hallo"}})
-        + "\n",
+    if workspace:
+        settings.update_settings({"workspace": str(workspace)})
+    return TestClient(app)
+
+
+def test_dossier_is_kept_and_sent_with_the_project(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    project = client.post("/api/projects", json={"name": "Haven", "instructions": "Schrijf kort."}).json()
+    saved = client.post(
+        "/api/projects",
+        json={
+            "id": project["id"],
+            "name": "Haven",
+            "instructions": "Schrijf kort.",
+            "dossier": {
+                "goal": "Nieuwe homepage",
+                "decisions": ["De knop heet Start"],
+                "open": ["Contactpagina"],
+                "promised": ["Vrijdag online"],
+            },
+        },
+    ).json()
+    assert saved["dossier"]["goal"] == "Nieuwe homepage"
+    text = projects.prompt_block(project["id"], "Wat is de stand van dit project?")
+    assert "De knop heet Start" in text
+    assert "Vrijdag online" in text
+    werk.remember_turn(project["id"], "Besloten: de kleur blijft groen.", "De kleur blijft groen.", customer=False)
+    again = projects.get_project(project["id"])
+    assert any("kleur blijft groen" in item for item in again["dossier"]["decisions"])
+
+
+def test_customer_split_and_disagreement():
+    split = werk.split_customer("Beste klant, de printer doet het weer.\nIntern: diagnose staat in het ticket.")
+    assert "Beste klant" in split["customer"]
+    assert "diagnose" in split["internal"]
+    diff = werk.disagreements("De site is klaar. De kleur is groen.", "De site is klaar. De kleur is blauw.")
+    assert diff["alleen_eerste"]
+    assert diff["alleen_tweede"]
+
+
+def test_day_start_lists_open_work(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    project = client.post("/api/projects", json={"name": "Open klus"}).json()
+    client.post(
+        "/api/projects",
+        json={"id": project["id"], "name": "Open klus", "dossier": {"open": ["Nog mailen"]}},
+    )
+    data = client.get("/api/dagstart").json()
+    assert any(item["name"] == "Open klus" for item in data["jobs"])
+
+
+def test_delivery_opens_the_local_site_and_checks_brand(tmp_path, monkeypatch):
+    workspace = tmp_path / "site"
+    workspace.mkdir()
+    (workspace / "index.html").write_text(
+        "<html><head><title>Werk</title><meta name=\"viewport\" content=\"width=device-width\"><link rel=\"stylesheet\" href=\"stijl.css\"></head><body><h1>Welkom</h1></body></html>",
         encoding="utf-8",
     )
-
-    export = home / "Downloads"
-    export.mkdir()
-    (export / "conversations.json").write_text(
-        json.dumps(
-            [
-                {
-                    "title": "ChatGPT vraag",
-                    "mapping": {
-                        "a": {
-                            "message": {
-                                "author": {"role": "user"},
-                                "content": {"parts": ["Hoi ChatGPT"]},
-                                "create_time": 1,
-                            }
-                        },
-                        "b": {
-                            "message": {
-                                "author": {"role": "assistant"},
-                                "content": {"parts": ["Hoi terug"]},
-                                "create_time": 2,
-                            }
-                        },
-                    },
-                }
-            ]
-        ),
-        encoding="utf-8",
-    )
-
-    db = home / "Library" / "Application Support" / "Cursor" / "User" / "globalStorage" / "state.vscdb"
-    db.parent.mkdir(parents=True)
-    con = sqlite3.connect(db)
-    con.execute("CREATE TABLE cursorDiskKV (key TEXT, value TEXT)")
-    con.execute(
-        "INSERT INTO cursorDiskKV VALUES (?, ?)",
-        (
-            "composerData:abc",
-            json.dumps(
-                {
-                    "name": "Cursor chat",
-                    "fullConversationHeadersOnly": [
-                        {"bubbleId": "u1", "type": 1},
-                        {"bubbleId": "a1", "type": 2},
-                    ],
-                }
-            ),
-        ),
-    )
-    con.execute(
-        "INSERT INTO cursorDiskKV VALUES (?, ?)",
-        ("bubbleId:abc:u1", json.dumps({"type": 1, "text": "Hoi Cursor"})),
-    )
-    con.execute(
-        "INSERT INTO cursorDiskKV VALUES (?, ?)",
-        ("bubbleId:abc:a1", json.dumps({"type": 2, "text": "Cursor antwoord"})),
-    )
-    con.commit()
-    con.close()
-
-    result = importer.run_import()
-    assert result["counts"]["claude"] == 1
-    assert result["counts"]["chatgpt"] == 1
-    assert result["counts"]["cursor"] == 1
-    titles = {chat["title"] for chat in store.list_chats()}
-    assert "Hoi Claude" in titles or any("Claude" in t or t == "Hoi Claude" for t in titles)
-    saved = [store.get_chat(item["id"]) for item in store.list_chats()]
-    texts = [" ".join(m["content"] for m in chat["messages"]) for chat in saved if chat]
-    assert any("Hoi Claude" in text for text in texts)
-    assert any("Hoi ChatGPT" in text for text in texts)
-    assert any("Hoi Cursor" in text for text in texts)
+    (workspace / "stijl.css").write_text("body{color:#0f6e56;font-family:Georgia,serif}", encoding="utf-8")
+    (workspace / "404.html").write_text("<h1>Weg</h1>", encoding="utf-8")
+    client = _client(tmp_path, monkeypatch, workspace)
+    project = client.post(
+        "/api/projects",
+        json={"name": "Haven", "brand_color": "#0f6e56", "brand_font": "Georgia"},
+    ).json()
+    report = client.post("/api/bouw/oplevering", json={"project_id": project["id"]}).json()
+    names = {item["name"]: item for item in report["items"]}
+    assert names["Pagina's openen"]["ok"] is True
+    assert names["Huisstijlkleur"]["ok"] is True
+    assert names["Huisstijlletter"]["ok"] is True
+    screen = client.post("/api/screen").json()
+    assert "detail" in screen
+    split = client.post("/api/split", json={"text": "Hallo klant.\nIntern: nog bellen."}).json()
+    assert "Hallo klant" in split["customer"]

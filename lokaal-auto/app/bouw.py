@@ -97,6 +97,7 @@ def preview_status() -> dict[str, Any]:
         "running": running,
         "port": port,
         "url": f"http://127.0.0.1:{port}/" if running else "",
+        "root": str(_PREVIEW.get("root") or ""),
     }
 
 
