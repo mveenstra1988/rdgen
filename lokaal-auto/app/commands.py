@@ -77,11 +77,13 @@ def help_text() -> str:
     return HELP
 
 
-def gather_research(question: str) -> str:
+def gather_research(question: str, deep: bool = False) -> str:
     question = (question or "").strip()
     if not question:
         return "Geen onderzoeksvraag."
-    queries = [question, question + " uitleg", question + " bronnen", question + " site:x.com"]
+    queries = [question, question + " bronnen"]
+    if deep:
+        queries.extend([question + " uitleg", question + " site:x.com"])
     blocks = []
     for query in queries:
         blocks.append(query + "\n" + tools.web_search(query))
@@ -116,7 +118,7 @@ def workspace_notes() -> str:
         if path.is_file():
             text = path.read_text(encoding="utf-8", errors="replace").strip()
             if text:
-                parts.append(f"{name} uit de werkmap:\n" + text[:6000])
+                parts.append(f"{name} uit de werkmap:\n" + text[:1800])
     return "\n\n".join(parts)
 
 
@@ -308,15 +310,17 @@ def update_brief(chat: dict[str, Any]) -> str:
         if not text or text.startswith("Samenvatting van eerder"):
             continue
         low = text.lower()
-        keep = msg.get("role") == "user" or any(marker in low for marker in FACT_MARKERS)
+        keep = any(marker in low for marker in FACT_MARKERS) or any(ch.isdigit() for ch in text)
+        if msg.get("role") == "user" and len(text) > 60:
+            keep = True
         if not keep:
             continue
         role = "Vraag" if msg.get("role") == "user" else "Besluit"
-        line = f"{role}: {text[:500]}"
+        line = f"{role}: {text[:280]}"
         if line not in seen:
             facts.append(line)
             seen.add(line)
-    brief = "\n".join(facts)[-8000:]
+    brief = "\n".join(facts)[-2500:]
     chat["brief"] = brief
     return brief
 
@@ -330,8 +334,8 @@ def _compact(chat: dict[str, Any], focus: str) -> str:
     note = "Samenvatting van eerder in dit gesprek"
     if focus:
         note += f" ({focus})"
-    note += "\nVastgelegd:\n" + (chat.get("brief") or "Geen extra punten.")
-    chat["messages"] = [{"id": uuid.uuid4().hex[:10], "role": "assistant", "content": note[:8000]}, *recent]
+    note += ". De vastgelegde punten gaan bij de volgende vraag mee."
+    chat["messages"] = [{"id": uuid.uuid4().hex[:10], "role": "assistant", "content": note}, *recent]
     store.save_chat(chat)
     return "Het gesprek is ingekort. Vragen, besluiten, bestanden en correcties blijven vastgelegd."
 

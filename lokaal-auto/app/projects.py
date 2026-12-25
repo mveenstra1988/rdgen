@@ -106,7 +106,7 @@ def delete_project(project_id: str) -> None:
     _write([item for item in _read() if not (isinstance(item, dict) and item.get("id") == project_id)])
 
 
-def prompt_block(project_id: str) -> str:
+def prompt_block(project_id: str, question: str = "") -> str:
     project = get_project(project_id)
     if not project:
         return ""
@@ -124,10 +124,22 @@ def prompt_block(project_id: str) -> str:
         parts.append("Huisstijl van dit project: " + ", ".join(brand) + ".")
     instructions = str(project.get("instructions") or "").strip()
     if instructions:
-        parts.append("Projectinstructies:\n" + instructions)
+        limit = 4000 if not question or any(word in question.lower() for word in ("project", "instructie", "afspraak")) else 1200
+        parts.append("Projectinstructies:\n" + instructions[:limit])
+    asked = (question or "").lower()
+    budget = 4000
     for item in project.get("files") or []:
         name = str(item.get("name") or "bestand")
         text = str(item.get("text") or "").strip()
-        if text:
-            parts.append(f"Projectbestand {name}:\n{text[:6000]}")
+        if not text:
+            continue
+        relevant = not asked or name.lower() in asked or any(word in asked for word in ("project", "bestand", "site", "pagina"))
+        if not relevant and len(text) > 800:
+            parts.append(f"Projectbestand {name}: aanwezig, niet volledig meegestuurd.")
+            continue
+        piece = text[: min(1800, budget)]
+        budget -= len(piece)
+        parts.append(f"Projectbestand {name}:\n{piece}")
+        if budget <= 0:
+            break
     return "\n\n".join(parts)

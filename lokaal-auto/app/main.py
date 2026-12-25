@@ -651,6 +651,8 @@ async def chat_context(chat_id: str):
         raise HTTPException(404, "Chat niet gevonden.")
     messages = chat.get("messages") or []
     chars = sum(len(str(msg.get("content") or "")) for msg in messages)
+    pack_chars = len(str(chat.get("last_pack") or ""))
+    chars += pack_chars
     project = projects.get_project(str(chat.get("project_id") or ""))
     carried = []
     if project:

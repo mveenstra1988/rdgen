@@ -366,10 +366,11 @@ def route_for(text: str, limit: int = 2) -> list[dict[str, Any]]:
 
 
 def prompt_block(text: str) -> str:
-    chosen = route_for(text, limit=3)
+    chosen = route_for(text, limit=2)
     if not chosen:
         return ""
     parts = ["Gebruik deze overgenomen skills en routers als ze bij de vraag passen:"]
     for item in chosen:
-        parts.append(f"## {item.get('name')}\n{item.get('description')}\n{item.get('body')}")
+        body = str(item.get("body") or "")
+        parts.append(f"## {item.get('name')}\n{item.get('description')}\n{body[:1600]}")
     return "\n\n".join(parts)

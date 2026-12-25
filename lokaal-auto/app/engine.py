@@ -20,7 +20,7 @@ STYLES = {
 }
 
 
-def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[dict[str, str]]:
+def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "", work_mode: str = "agent") -> list[dict[str, str]]:
     system = SYSTEM
     instructions = (settings_mod.load().get("instructions") or "").strip()
     if instructions:
@@ -46,7 +46,7 @@ def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[
         system += "\n\nAfspraken van dit gesprek. Die blijven gelden:\n" + rules
     brief = str(chat.get("brief") or "").strip()
     if brief:
-        system += "\n\nVastgelegd uit eerdere beurten. Gebruik deze punten:\n" + brief
+        system += "\n\nVastgelegd uit eerdere beurten. Gebruik deze punten:\n" + brief[-2500:]
     system += (
         "\n\nHoud je aan de vraag. Herschrijf geen werkende code die niet gevraagd is. "
         "Maak geen extra bestanden. Commit en push doe je alleen als de gebruiker dat vraagt."
@@ -66,7 +66,7 @@ def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[
 
     project_id = str(chat.get("project_id") or "")
     project = get_project(project_id)
-    project_text = project_prompt(project_id)
+    project_text = project_prompt(project_id, chat_hint)
     if project_text:
         system += (
             "\n\n"
@@ -86,7 +86,7 @@ def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[
         system += "\n\nOnthouden:\n" + memory
     from app.shared import session_block
 
-    shared_text = session_block(chat)
+    shared_text = session_block(chat, chat_hint)
     if shared_text:
         system += "\n\n" + shared_text
     from app.adapt import prompt_block as adapt_block
@@ -94,8 +94,10 @@ def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[
     adapted = adapt_block()
     if adapted:
         system += "\n\n" + adapted
-    system += "\n\n" + tools.TOOL_HELP
-    if workspace:
+    if workspace and work_mode in {"agent", "plan"}:
+        system += "\n\n" + tools.TOOL_HELP
+        system += "\n\nWerkmap: " + workspace
+    elif workspace:
         system += "\n\nWerkmap: " + workspace
     skill_text = ""
     try:
@@ -238,7 +240,9 @@ async def answer_turn(
     notes = []
     for item in attachments or []:
         name = str(item.get("name") or "bestand")[:120]
-        body = str(item.get("text") or "")[:20000]
+        body = str(item.get("text") or "")[:8000]
+        if len(str(item.get("text") or "")) > 8000:
+            body += "\n[Bijlage ingekort. Vraag om de rest als die nodig is.]"
         path = str(item.get("path") or "")
         note = f"Bijlage {name}:\n{body}" if body else f"Bijlage {name}: geen leesbare tekst."
         if path:
@@ -254,7 +258,7 @@ async def answer_turn(
         from app.commands import gather_research
 
         yield step("DeepSearch zoekt bronnen op internet en op X." if deepsearch else "Onderzoek zoekt bronnen.")
-        sources = gather_research(text)
+        sources = gather_research(text, deep=deepsearch)
         text = text + "\n\nMaak een verslag met bronnen. Gebruik deze zoekresultaten:\n" + sources
         yield step("Bronnen zijn binnen.")
     if side or replay:
@@ -325,7 +329,12 @@ async def answer_turn(
     yield step(f"Auto koos {decision['model'].get('label')}.")
 
     workspace = (settings_mod.load().get("workspace") or "").strip()
-    history = _history(chat, workspace, text)
+    prompt_mode = (work_mode or "agent").strip().lower()
+    if prompt_mode not in {"chat", "plan", "agent"}:
+        prompt_mode = "agent"
+    if prompt_mode == "agent" and not allow_changes:
+        prompt_mode = "plan"
+    history = _history(chat, workspace, text, prompt_mode)
     pack = history[0]["content"]
     chat["last_pack"] = pack[:8000]
     store.save_chat(chat)
@@ -463,7 +472,7 @@ async def answer_turn(
                         output = adapt.run_self_tool(name, payload)
                     except Exception as exc:
                         output = str(exc)
-                    results.append(f"{name}: {output}")
+                    results.append(f"{name}: {str(output)[:3000]}")
                     continue
                 if not workspace and name not in {"web_search", "remember"}:
                     results.append(f"{name}: Kies eerst een werkmap.")
@@ -482,7 +491,7 @@ async def answer_turn(
                     output = tools.run_tool(root, name, payload)
                 except Exception as exc:
                     output = str(exc)
-                results.append(f"{name}: {output}")
+                results.append(f"{name}: {str(output)[:3000]}")
                 if name == "write_file" and str(output).startswith("Geschreven:"):
                     after = str(payload.get("content") or "")
                     yield {
@@ -494,6 +503,8 @@ async def answer_turn(
             history.append({"role": "assistant", "content": scrambler.scramble(draft) if scrambler else draft})
             tool_text = "Tooluitslag:\n" + "\n\n".join(results)
             history.append({"role": "user", "content": scrambler.scramble(tool_text) if scrambler else tool_text})
+            if len(history) > 16:
+                history = [history[0], *history[-12:]]
             yield step("Tooluitslag gaat terug naar het model.")
             draft = restore(await _collect(used, history), scrambler)
             yield {"type": "replace", "text": draft}
@@ -542,9 +553,7 @@ async def answer_turn(
     cfg = settings_mod.load()
     if cfg.get("quality_review") and decision.get("intent") in {"code", "research", "design"}:
         reviewer = next((m for m in chain if m.get("id") != used.get("id") and not m.get("local")), None)
-        if reviewer is None:
-            reviewer = used
-        if reviewer:
+        if reviewer and reviewer.get("id") != used.get("id"):
             yield step(f"Nakijken met {reviewer.get('label')}.")
             prompt = (
                 "Hier is een vraag en een conceptantwoord. "

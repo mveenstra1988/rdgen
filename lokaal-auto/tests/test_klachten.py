@@ -206,6 +206,21 @@ def test_shell_change_is_shown_live(tmp_path, monkeypatch):
     assert "red" in (workspace / "stijl.css").read_text(encoding="utf-8")
 
 
+def test_short_question_does_not_carry_unrelated_chats(tmp_path, monkeypatch):
+    client = _mock_chat(tmp_path, monkeypatch, 19957)
+    first = client.post("/api/chats", json={}).json()
+    client.post(f"/api/chats/{first['id']}/messages", json={"text": "De printer staat op zolder.", "model": "auto"})
+    second = client.post("/api/chats", json={}).json()
+    client.post(f"/api/chats/{second['id']}/messages", json={"text": "Hoe laat is het ongeveer?", "model": "auto"})
+    unrelated = store.get_chat(second["id"]).get("last_pack") or ""
+    assert "printer staat op zolder" not in unrelated
+    assert len(unrelated) < 2500
+    third = client.post("/api/chats", json={}).json()
+    client.post(f"/api/chats/{third['id']}/messages", json={"text": "Waar staat de printer?", "model": "auto"})
+    related = store.get_chat(third["id"]).get("last_pack") or ""
+    assert "printer staat op zolder" in related
+
+
 def test_diagram_request_makes_the_image(tmp_path, monkeypatch):
     client = _mock_chat(tmp_path, monkeypatch, 19956)
     chat = client.post("/api/chats", json={}).json()
