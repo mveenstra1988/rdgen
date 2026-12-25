@@ -53,23 +53,50 @@ async function openProjectWindow() {
   document.getElementById("venster-title").textContent = "Project";
   show("project-pane");
   const data = await api("/api/projects");
-  const project = (data.projects || []).find((item) => item.id === id);
-  document.getElementById("venster-status").textContent = project ? project.name : "Project";
-  document.getElementById("project-meta").textContent = (project && project.instructions) || "Geen instructies.";
-  const chats = await api("/api/chats?project=" + encodeURIComponent(id));
-  const list = document.getElementById("project-chats");
-  list.innerHTML = "";
-  for (const chat of chats.chats || []) {
-    const item = document.createElement("li");
+  const projects = data.projects || [];
+  const projectList = document.getElementById("project-list");
+  projectList.innerHTML = "";
+  const withChats = projects.filter((item) => Number(item.chat_count || 0) > 0);
+  const shown = id ? [] : (withChats.length ? withChats : projects);
+  for (const item of shown) {
+    const row = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
     button.className = "ghost";
-    button.textContent = chat.title || "Gesprek";
+    const count = Number(item.chat_count || 0);
+    button.textContent = (item.name || "Project") + (count ? " · " + count : "");
     button.addEventListener("click", () => {
-      window.open("/venster?soort=chat&id=" + encodeURIComponent(chat.id), "chat-" + chat.id, "width=980,height=760");
+      location.href = "/venster?soort=project&id=" + encodeURIComponent(item.id);
     });
-    item.appendChild(button);
-    list.appendChild(item);
+    row.appendChild(button);
+    projectList.appendChild(row);
+  }
+  const project = projects.find((item) => item.id === id);
+  document.getElementById("venster-status").textContent = project ? project.name : (id ? "Project" : "Projecten");
+  document.getElementById("project-meta").textContent = project
+    ? (project.instructions || "Geen instructies.")
+    : (id ? "Dit project staat niet in de lijst." : "Kies een project om de gesprekken te zien.");
+  const list = document.getElementById("project-chats");
+  const countEl = document.getElementById("project-chat-count");
+  list.innerHTML = "";
+  if (!id) {
+    countEl.textContent = shown.length ? shown.length + " projecten." : "Geen projecten.";
+  } else {
+    const chats = await api("/api/chats?project=" + encodeURIComponent(id));
+    const rows = chats.chats || [];
+    countEl.textContent = rows.length ? rows.length + " gesprekken." : "Geen gesprekken in dit project.";
+    for (const chat of rows) {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ghost";
+      button.textContent = chat.title || "Gesprek";
+      button.addEventListener("click", () => {
+        window.open("/venster?soort=chat&id=" + encodeURIComponent(chat.id), "chat-" + chat.id, "width=980,height=760");
+      });
+      item.appendChild(button);
+      list.appendChild(item);
+    }
   }
   document.getElementById("project-kennis-zoek").addEventListener("click", async () => {
     const out = document.getElementById("project-kennis-out");

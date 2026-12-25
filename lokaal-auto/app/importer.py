@@ -1402,6 +1402,159 @@ def preview() -> dict[str, Any]:
     }
 
 
+def _norm_path(value: str) -> str:
+    text = (value or "").strip()
+    if not text:
+        return ""
+    try:
+        return str(Path(text).expanduser().resolve())
+    except OSError:
+        return str(Path(text).expanduser())
+
+
+def _under(path: str, root: str) -> bool:
+    if not path or not root:
+        return False
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+def _claude_project_for_origin(origin: str, folders: list[tuple[str, str]]) -> str:
+    path = _norm_path(origin)
+    hits = [project_id for folder, project_id in folders if _under(path, folder)]
+    if len(hits) == 1:
+        return hits[0]
+    return ""
+
+
+def _cursor_composer_projects(projects: list[dict[str, Any]], composer_ids: set[str]) -> dict[str, str]:
+    owners: dict[str, set[str]] = {}
+    if not composer_ids:
+        return {}
+    for item in projects:
+        if str(item.get("source") or "") != "cursor":
+            continue
+        folder = Path(str(item.get("origin") or ""))
+        project_id = str(item.get("id") or "")
+        if not project_id or not folder.is_dir():
+            continue
+        try:
+            paths = folder.rglob("*")
+        except OSError:
+            continue
+        for path in paths:
+            try:
+                if not path.is_file():
+                    continue
+            except OSError:
+                continue
+            if path.stem in composer_ids:
+                owners.setdefault(path.stem, set()).add(project_id)
+    return {composer_id: next(iter(ids)) for composer_id, ids in owners.items() if len(ids) == 1}
+
+
+def _codex_thread_projects() -> dict[str, str]:
+    state = _home() / ".codex" / "state_5.sqlite"
+    if not state.is_file():
+        return {}
+    try:
+        con = sqlite3.connect(f"file:{state}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    try:
+        cols = {str(row[1]) for row in con.execute("PRAGMA table_info(threads)")}
+        if "id" not in cols:
+            return {}
+        select = ["id"]
+        select.append("project_id" if "project_id" in cols else "''")
+        select.append("cwd" if "cwd" in cols else "''")
+        select.append("rollout_path" if "rollout_path" in cols else "''")
+        threads = con.execute(f"SELECT {', '.join(select)} FROM threads").fetchall()
+        roots: list[tuple[str, str]] = []
+        try:
+            roots = [
+                (str(project_id), _norm_path(str(path)))
+                for project_id, _pos, path in con.execute("SELECT project_id, position, path FROM project_roots")
+                if project_id and path
+            ]
+        except sqlite3.Error:
+            roots = []
+    except sqlite3.Error:
+        return {}
+    finally:
+        con.close()
+    from app import projects as projects_mod
+
+    imported = {
+        str(item.get("origin") or ""): str(item.get("id") or "")
+        for item in projects_mod.list_projects()
+        if str(item.get("origin") or "").startswith("codex-project:")
+    }
+    found: dict[str, str] = {}
+    for thread_id, project_id, cwd, rollout_path in threads:
+        tid = str(thread_id or "")
+        if not tid:
+            continue
+        linked = ""
+        native = str(project_id or "")
+        if native:
+            linked = imported.get(f"codex-project:{native}", "")
+        if not linked:
+            cwd_path = _norm_path(str(cwd or ""))
+            hits = sorted({pid for pid, root in roots if _under(cwd_path, root)})
+            if len(hits) == 1:
+                linked = imported.get(f"codex-project:{hits[0]}", "")
+        if not linked:
+            continue
+        found[f"codex-thread:{tid}"] = linked
+        rollout = str(rollout_path or "")
+        if rollout:
+            found[rollout] = linked
+            found[_norm_path(rollout)] = linked
+    return found
+
+
+def link_imported_chats() -> dict[str, int]:
+    heads = store.imported_chat_heads()
+    stats = {"linked": 0, "claude": 0, "cursor": 0, "codex": 0, "skipped": 0}
+    if not heads:
+        return stats
+    from app import projects as projects_mod
+
+    projects = projects_mod.list_projects()
+    claude_folders = [
+        (_norm_path(str(item.get("origin") or "")), str(item.get("id") or ""))
+        for item in projects
+        if str(item.get("source") or "") == "claude" and str(item.get("origin") or "") and "#" not in str(item.get("origin") or "")
+    ]
+    composer_ids = {
+        str(item.get("origin") or "")
+        for item in heads
+        if str(item.get("source") or "") == "cursor" and "/" not in str(item.get("origin") or "")
+    }
+    cursor_links = _cursor_composer_projects(projects, composer_ids)
+    codex_links = _codex_thread_projects()
+    mapping: dict[str, str] = {}
+    for item in heads:
+        if item.get("project_id"):
+            continue
+        origin = str(item.get("origin") or "")
+        source = str(item.get("source") or "")
+        project_id = ""
+        if source == "claude":
+            project_id = _claude_project_for_origin(origin, claude_folders)
+        elif source == "cursor":
+            project_id = cursor_links.get(origin, "")
+        elif source == "codex":
+            project_id = codex_links.get(origin) or codex_links.get(_norm_path(origin), "")
+        if project_id:
+            mapping[str(item.get("id") or "")] = project_id
+            stats[source] = stats.get(source, 0) + 1
+        else:
+            stats["skipped"] += 1
+    stats["linked"] = store.assign_project_ids(mapping)
+    return stats
+
+
 def run_import(sources: list[str] | None = None) -> dict[str, Any]:
     wanted = sources or ["claude", "chatgpt", "codex", "cursor"]
     loaders = {
@@ -1433,12 +1586,14 @@ def run_import(sources: list[str] | None = None) -> dict[str, Any]:
         skills_stats = import_skills()
         rules_stats = import_rules()
         memory_stats = import_memory()
+    linked = link_imported_chats()
     settings_stats = import_source_settings()
     return {
         "ok": True,
         "imported": imported,
         "counts": counts,
         "skipped": skipped,
+        "linked": linked,
         "projects_added": projects_added,
         "project_stats": project_stats,
         "skills": skills_stats,

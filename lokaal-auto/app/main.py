@@ -24,6 +24,10 @@ async def lifespan(_app: FastAPI):
 
     asyncio.create_task(runtime.warm())
     asyncio.create_task(_run_due_tasks())
+    try:
+        await asyncio.to_thread(importer.link_imported_chats)
+    except Exception:
+        pass
     yield
     await runtime.stop_server()
     from app import bouw
@@ -819,7 +823,13 @@ async def toggle_skill(skill_id: str, body: SkillIn):
 
 @app.get("/api/projects")
 async def get_projects():
-    return {"projects": projects.list_projects()}
+    counts = store.project_chat_counts()
+    items = []
+    for item in projects.list_projects():
+        row = dict(item)
+        row["chat_count"] = int(counts.get(str(item.get("id") or ""), 0))
+        items.append(row)
+    return {"projects": items}
 
 
 class LeadIn(BaseModel):

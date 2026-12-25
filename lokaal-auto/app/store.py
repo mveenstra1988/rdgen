@@ -309,6 +309,64 @@ def save_chat(chat: dict[str, Any]) -> dict[str, Any]:
     return chat
 
 
+def imported_chat_heads() -> list[dict[str, str]]:
+    with _LOCK:
+        con = _connect()
+        try:
+            rows = con.execute(
+                "SELECT id, source, origin, project_id FROM chats WHERE origin IS NOT NULL AND origin != ''"
+            ).fetchall()
+            return [
+                {
+                    "id": str(row[0]),
+                    "source": str(row[1] or ""),
+                    "origin": str(row[2] or ""),
+                    "project_id": str(row[3] or ""),
+                }
+                for row in rows
+            ]
+        finally:
+            con.close()
+
+
+def assign_project_ids(mapping: dict[str, str]) -> int:
+    changed = 0
+    if not mapping:
+        return 0
+    with _LOCK:
+        con = _connect()
+        try:
+            for chat_id, project_id in mapping.items():
+                if not chat_id or not project_id:
+                    continue
+                cur = con.execute(
+                    "UPDATE chats SET project_id = ? WHERE id = ? AND (project_id IS NULL OR project_id = '')",
+                    (str(project_id), str(chat_id)),
+                )
+                changed += int(cur.rowcount or 0)
+            con.commit()
+        finally:
+            con.close()
+    return changed
+
+
+def project_chat_counts() -> dict[str, int]:
+    with _LOCK:
+        con = _connect()
+        try:
+            rows = con.execute(
+                """
+                SELECT project_id, COUNT(*) FROM chats
+                WHERE project_id IS NOT NULL AND project_id != ''
+                  AND IFNULL(archived, 0) = 0
+                GROUP BY project_id
+                """
+            ).fetchall()
+            return {str(row[0]): int(row[1]) for row in rows}
+        finally:
+            con.close()
+
+
 def existing_origins() -> set[str]:
     with _LOCK:
         con = _connect()
@@ -337,6 +395,10 @@ def upsert_chats(new_chats: list[dict[str, Any]]) -> int:
                 chat["updated"] = chat.get("updated") or now
                 if origin and origin in origins:
                     chat["id"] = origins[origin]
+                    if not str(chat.get("project_id") or ""):
+                        row = con.execute("SELECT project_id FROM chats WHERE id = ?", (chat["id"],)).fetchone()
+                        if row and row[0]:
+                            chat["project_id"] = str(row[0])
                     _upsert_chat(con, chat, touch=False)
                     updated += 1
                     continue

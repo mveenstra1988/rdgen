@@ -2610,11 +2610,11 @@ document.getElementById("open-chat-window").addEventListener("click", async () =
   openAppWindow("/venster?soort=chat&id=" + encodeURIComponent(chatId), "chat-" + chatId);
 });
 document.getElementById("open-project-window").addEventListener("click", () => {
-  if (!state.projectId) {
-    document.getElementById("attach-list").textContent = "Kies eerst een project.";
-    return;
-  }
-  openAppWindow("/venster?soort=project&id=" + encodeURIComponent(state.projectId), "project-" + state.projectId);
+  const projectId = state.projectId || "";
+  const url = projectId
+    ? "/venster?soort=project&id=" + encodeURIComponent(projectId)
+    : "/venster?soort=project";
+  openAppWindow(url, projectId ? "project-" + projectId : "projecten");
 });
 document.getElementById("open-design-window").addEventListener("click", () => {
   openAppWindow("/venster?soort=ontwerp", "ontwerp");
