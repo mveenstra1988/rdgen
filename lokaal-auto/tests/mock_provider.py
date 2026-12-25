@@ -44,7 +44,9 @@ def make_handler(name: str, model: str, fail_keys: set[str] | None = None):
             for msg in body.get("messages") or []:
                 if msg.get("role") == "user":
                     asked = msg.get("content") or ""
-            if "Pas de app zelf aan en schrijf zelf/web/aanpas-proef.txt" in asked:
+            if "Schrijf index.html met de tekst Nieuw" in asked:
+                text = 'TOOL write_file {"path":"index.html","content":"<h1>Nieuw</h1>"}'
+            elif "Pas de app zelf aan en schrijf zelf/web/aanpas-proef.txt" in asked:
                 text = 'TOOL write_file {"path":"zelf/web/aanpas-proef.txt","content":"aangepast"}'
             elif "Rond het project nu zelf af" in asked:
                 text = "KLAAR. Het project is afgerond."

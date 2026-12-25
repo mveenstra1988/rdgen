@@ -85,6 +85,7 @@ class ChatIn(BaseModel):
     live_search: bool = False
     tone: str | None = None
     companion: str | None = None
+    scope_files: bool = True
 
 
 class ChatCreateIn(BaseModel):
@@ -105,6 +106,7 @@ class ChatPatchIn(BaseModel):
     personalized: bool | None = None
     archived: bool | None = None
     pinned: bool | None = None
+    rules: str | None = None
     goal: str | None = None
 
 
@@ -377,6 +379,7 @@ async def send_message(chat_id: str, body: ChatIn):
                 body.live_search,
                 body.tone,
                 body.companion,
+                body.scope_files,
             ):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception as exc:
@@ -629,6 +632,46 @@ async def save_skill(body: SkillSaveIn):
         return skills.save_local(body.name, body.body)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/diagram")
+async def create_diagram(body: ImageIn):
+    from app.beeld import make_diagram
+
+    try:
+        return make_diagram(body.prompt)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/chats/{chat_id}/context")
+async def chat_context(chat_id: str):
+    chat = store.get_chat(chat_id)
+    if not chat:
+        raise HTTPException(404, "Chat niet gevonden.")
+    messages = chat.get("messages") or []
+    chars = sum(len(str(msg.get("content") or "")) for msg in messages)
+    project = projects.get_project(str(chat.get("project_id") or ""))
+    carried = []
+    if project:
+        carried.append("Project " + str(project.get("name") or ""))
+        if project.get("instructions"):
+            carried.append("Projectinstructies")
+        for item in project.get("files") or []:
+            carried.append("Bestand " + str(item.get("name") or "bestand"))
+        if project.get("brand_name") or project.get("brand_color"):
+            carried.append("Huisstijl")
+        carried.append("Geheugen: " + ("alleen dit project" if project.get("memory_mode") == "project" else "gewoon"))
+    if chat.get("rules"):
+        carried.append("Afspraken van dit gesprek")
+    return {
+        "messages": len(messages),
+        "chars": chars,
+        "full": min(100, int(chars / 120)),
+        "carried": carried,
+        "rules": chat.get("rules") or "",
+        "resume": chat.get("resume") or "",
+    }
 
 
 @app.post("/api/image")

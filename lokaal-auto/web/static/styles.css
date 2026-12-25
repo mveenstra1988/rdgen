@@ -85,6 +85,10 @@ html[data-theme="light"] body {
 .tour { position: fixed; inset: 0; background: rgba(4, 8, 14, 0.55); display: grid; place-items: center; z-index: 6; }
 .tour-card { width: min(420px, calc(100vw - 32px)); padding: 18px; border-radius: 18px; background: var(--glass-strong); border: 1px solid var(--line); }
 .tour-card h2 { margin: 6px 0; }
+.rules-box { display: flex; flex-direction: column; gap: 4px; margin: 0 14px 8px; color: var(--muted); font-size: 0.82rem; }
+.rules-box textarea { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: rgba(255,255,255,0.04); }
+#live-changes { margin: 0 14px 8px; }
+#context-line, #project-carry { margin: 2px 0 0; }
 .drag { cursor: col-resize; border-radius: 8px; background: rgba(255,255,255,0.04); }
 .drag:hover { background: rgba(142, 224, 200, 0.28); }
 .rail, .stage, .card, .sheet, .login-card, .bubble, .composer textarea, .picker select {

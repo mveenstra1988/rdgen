@@ -282,6 +282,12 @@ async function refreshProjects() {
     document.getElementById("project-files").textContent = (chosen.files || []).map((item) => item.name).join(", ");
   }
   document.querySelector(".rail-label").classList.toggle("customer", Boolean(chosen && chosen.customer));
+  const carry = document.getElementById("project-carry");
+  if (carry) {
+    carry.textContent = chosen
+      ? "Nieuw gesprek krijgt: " + [chosen.name, chosen.instructions ? "instructies" : "", (chosen.files || []).length ? "bestanden" : "", chosen.customer ? "klant" : ""].filter(Boolean).join(", ")
+      : "Geen project. Een nieuw gesprek krijgt alleen de vaste instructies.";
+  }
 }
 
 async function openChat(id) {
@@ -293,7 +299,10 @@ async function openChat(id) {
   if (chat.permission) document.getElementById("permission-pick").value = chat.permission;
   document.getElementById("thinking-on").checked = Boolean(chat.thinking);
   if (chat.work_mode) document.getElementById("work-mode").value = chat.work_mode;
+  document.getElementById("chat-rules").value = chat.rules || "";
+  document.getElementById("resume-chat").hidden = !chat.resume;
   els.title.textContent = chat.title || "Nieuwe chat";
+  await refreshContext();
   els.thread.innerHTML = "";
   if (!chat.messages.length) showEmpty();
   for (const msg of chat.messages) addMessage(msg);
@@ -687,6 +696,7 @@ async function sendQuestion(text, attachments, task) {
         attachments,
         work_mode: document.getElementById("work-mode").value,
         allow_changes: document.getElementById("allow-changes").checked,
+        scope_files: document.getElementById("scope-files").checked,
         customer: document.getElementById("customer-work").checked,
         task: task || null,
         research: document.getElementById("research-on").checked,
@@ -718,7 +728,12 @@ async function sendQuestion(text, attachments, task) {
         const line = part.split("\n").find((l) => l.startsWith("data:"));
         if (!line) continue;
         const event = JSON.parse(line.slice(5).trim());
-        if (event.type === "step") {
+        if (event.type === "change") {
+          const box = document.getElementById("live-changes");
+          box.hidden = false;
+          document.getElementById("live-changes-body").textContent = (event.path || "") + "\n" + (event.text || "");
+          addStep(pending, "Gewijzigd: " + (event.path || ""));
+        } else if (event.type === "step") {
           addStep(pending, event.text);
           routeEl.textContent = event.text;
         } else if (event.type === "route") {
@@ -752,6 +767,7 @@ async function sendQuestion(text, attachments, task) {
       els.thread.scrollTop = els.thread.scrollHeight;
     }
     await refreshChats();
+    await refreshContext();
     return answer;
   } catch (e) {
     bubble.textContent = e.message;
@@ -993,6 +1009,57 @@ document.getElementById("make-image").addEventListener("click", async () => {
     note.textContent = data.source === "lokaal"
       ? (data.detail || "Lokaal schetsbeeld.")
       : ("Beeld via " + data.source + ".");
+  } catch (e) {
+    note.textContent = e.message;
+  }
+});
+
+async function refreshContext() {
+  if (!state.chatId) return;
+  const data = await api(`/api/chats/${state.chatId}/context`);
+  document.getElementById("context-line").textContent = data.full >= 70
+    ? `Gesprek ${data.full}% vol. Oudere beurten worden ingekort.`
+    : `Gesprek ${data.full}% vol.`;
+  document.getElementById("resume-chat").hidden = !data.resume;
+  if (data.carried && data.carried.length) {
+    document.getElementById("project-carry").textContent = "Dit gesprek krijgt mee: " + data.carried.join(", ");
+  }
+}
+
+document.getElementById("chat-rules").addEventListener("change", async () => {
+  if (!state.chatId) await ensureChat();
+  await api(`/api/chats/${state.chatId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ rules: document.getElementById("chat-rules").value }),
+  });
+  await refreshContext();
+});
+
+document.getElementById("compact-chat").addEventListener("click", async () => {
+  if (!state.chatId) return;
+  els.input.value = "/compact";
+  document.getElementById("composer").requestSubmit();
+});
+
+document.getElementById("resume-chat").addEventListener("click", async () => {
+  if (!state.chatId) return;
+  const data = await api(`/api/chats/${state.chatId}/context`);
+  if (!data.resume) return;
+  els.input.value = data.resume;
+  document.getElementById("composer").requestSubmit();
+});
+
+document.getElementById("make-diagram").addEventListener("click", async () => {
+  const prompt = els.input.value.trim() || "vraag, antwoord";
+  const note = document.getElementById("image-note");
+  note.textContent = "Diagram maken…";
+  try {
+    const data = await api("/api/diagram", { method: "POST", body: JSON.stringify({ prompt }) });
+    const img = document.getElementById("made-image");
+    img.hidden = false;
+    img.src = data.url + "?t=" + Date.now();
+    img.alt = data.prompt;
+    note.textContent = "Diagram staat in de chat. Je hoeft niet naar een ander programma.";
   } catch (e) {
     note.textContent = e.message;
   }

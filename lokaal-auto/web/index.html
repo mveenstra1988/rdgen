@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>VIT AI system</title>
-  <link rel="stylesheet" href="/static/styles.css?v=meer">
+  <link rel="stylesheet" href="/static/styles.css?v=vast">
 </head>
 <body>
   <div id="login" class="login" hidden>
@@ -55,6 +55,8 @@
         <div>
           <h1 id="view-title">Chat</h1>
           <p id="status-line">Klaarzetten…</p>
+          <p id="context-line" class="hint">Gesprek nog kort.</p>
+          <p id="project-carry" class="hint"></p>
         </div>
         <button id="theme-toggle" class="ghost" type="button">Licht</button>
         <label class="picker" id="model-wrap">
@@ -95,6 +97,16 @@
             </select>
           </label>
           <label class="check"><input id="allow-changes" type="checkbox"> Wijzigingen toestaan</label>
+          <label class="check"><input id="scope-files" type="checkbox" checked> Alleen genoemde bestanden</label>
+          <button id="resume-chat" class="ghost" type="button" hidden>Hervat</button>
+          <button id="compact-chat" class="ghost" type="button">Gesprek inkorten</button>
+        </div>
+        <label class="rules-box">Afspraken voor dit gesprek
+          <textarea id="chat-rules" rows="2" placeholder="Wat moet bij elke vraag blijven gelden?"></textarea>
+        </label>
+        <div id="live-changes" class="card" hidden>
+          <h3>Wijziging nu</h3>
+          <pre id="live-changes-body" class="output"></pre>
         </div>
         <details class="fold">
           <summary>Meer opties</summary>
@@ -110,6 +122,7 @@
             <button id="task-handover" class="ghost" type="button">Overdracht</button>
             <button id="speak-answer" class="ghost" type="button">Voorlezen</button>
             <button id="make-image" class="ghost" type="button">Beeld maken</button>
+            <button id="make-diagram" class="ghost" type="button">Diagram maken</button>
             <button id="talk" class="ghost" type="button">Gesprek</button>
             <button id="regen-answer" class="ghost" type="button">Opnieuw</button>
             <button id="copy-answer" class="ghost" type="button">Antwoord kopiëren</button>
@@ -605,6 +618,6 @@
   </dialog>
 
   <script src="/static/help.js"></script>
-  <script src="/static/app.js?v=meer"></script>
+  <script src="/static/app.js?v=vast"></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 from typing import Any, AsyncIterator
 
 from app import providers, router, runtime, settings as settings_mod, store, tools
@@ -40,6 +41,13 @@ def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[
     goal = str(chat.get("goal") or "").strip()
     if goal:
         system += "\n\nDoel van dit gesprek:\n" + goal
+    rules = str(chat.get("rules") or "").strip()
+    if rules:
+        system += "\n\nAfspraken van dit gesprek. Die blijven gelden:\n" + rules
+    system += (
+        "\n\nHoud je aan de vraag. Herschrijf geen werkende code die niet gevraagd is. "
+        "Maak geen extra bestanden. Commit en push doe je alleen als de gebruiker dat vraagt."
+    )
     tone = str(chat.get("tone") or "")
     if tone == "direct":
         system += "\n\nToon: antwoord direct, zonder omhaal."
@@ -131,6 +139,7 @@ async def answer_turn(
     live_search: bool = False,
     tone: str | None = None,
     companion: str | None = None,
+    scope_files: bool = True,
 ) -> AsyncIterator[dict[str, Any]]:
     chat = store.get_chat(chat_id)
     if not chat:
@@ -251,6 +260,15 @@ async def answer_turn(
     if not side and chat.get("title") in {None, "", "Nieuwe chat"}:
         chat["title"] = text[:48]
     store.save_chat(chat)
+    if not side:
+        messages = [msg for msg in chat.get("messages") or [] if msg.get("role") in {"user", "assistant"}]
+        chars = sum(len(str(msg.get("content") or "")) for msg in messages)
+        if len(messages) > 12 or chars > 12000:
+            from app.commands import _compact
+
+            _compact(chat, "automatisch")
+            chat = store.get_chat(chat_id) or chat
+            yield step("Het gesprek was lang. Oudere beurten zijn samengevat. De afspraken blijven staan.")
     from app import adapt
 
     if not side and adapt.wants(user_asked):
@@ -340,7 +358,10 @@ async def answer_turn(
             yield step(f"{choice.get('label')} lukte niet. Volgende model.")
     if not draft:
         draft = "Geen model gaf antwoord. " + " | ".join(errors[-3:])
+        chat["resume"] = user_asked
+        store.save_chat(chat)
         yield step(draft)
+        yield step("De vraag is bewaard. Druk op Hervat om verder te gaan.")
     elif together:
         notes = [f"{used.get('label')}:\n{draft}"]
         for choice in chain:
@@ -401,12 +422,29 @@ async def answer_turn(
                 if not workspace and name not in {"web_search", "remember"}:
                     results.append(f"{name}: Kies eerst een werkmap.")
                     continue
+                blocked = _scope_block(name, payload, user_asked, root, scope_files)
+                if blocked:
+                    results.append(blocked)
+                    yield step(blocked)
+                    continue
+                before = ""
+                target = root / str(payload.get("path") or "")
+                if name == "write_file" and target.is_file():
+                    before = target.read_text(encoding="utf-8", errors="replace")
                 yield step(f"Stap: {name}.")
                 try:
                     output = tools.run_tool(root, name, payload)
                 except Exception as exc:
                     output = str(exc)
                 results.append(f"{name}: {output}")
+                if name == "write_file" and str(output).startswith("Geschreven:"):
+                    after = str(payload.get("content") or "")
+                    yield {
+                        "type": "change",
+                        "path": str(payload.get("path") or ""),
+                        "text": _short_diff(before, after),
+                    }
+                    yield step("Gewijzigd: " + str(payload.get("path") or ""))
             history.append({"role": "assistant", "content": scrambler.scramble(draft) if scrambler else draft})
             tool_text = "Tooluitslag:\n" + "\n\n".join(results)
             history.append({"role": "user", "content": scrambler.scramble(tool_text) if scrambler else tool_text})
@@ -469,6 +507,8 @@ async def answer_turn(
         "steps": steps,
     }
     if not side:
+        if not draft.startswith("Geen model gaf antwoord"):
+            chat["resume"] = ""
         chat["messages"].append(message)
         store.save_chat(chat)
         from app.shared import remember_turn
@@ -498,6 +538,43 @@ async def answer_turn(
         done["snapshot"] = current_snapshot()
         done["changes"] = changes(workspace).get("files") or []
     yield done
+
+
+def _scope_block(name: str, payload: dict[str, Any], asked: str, root, scope_files: bool) -> str:
+    if name == "run":
+        command = str(payload.get("command") or "")
+        low = command.lower()
+        if ("git commit" in low or "git push" in low) and "commit" not in asked.lower() and "push" not in asked.lower():
+            return "run: Commit of push doe ik alleen als je dat vraagt."
+    if name != "write_file" or not scope_files:
+        return ""
+    rel = str(payload.get("path") or "").strip()
+    if not rel:
+        return ""
+    mentioned = rel in asked or Path(rel).name in asked
+    target = root / rel
+    build = any(word in asked.lower() for word in ("maak", "bouw", "schrijf", "nieuw", "website", "app"))
+    if target.is_file() and not mentioned and not build:
+        return f"write_file: {rel} staat niet in de vraag. Zet Alleen genoemde bestanden uit als dit bestand toch moet wijzigen."
+    return ""
+
+
+def _short_diff(before: str, after: str) -> str:
+    old = before.splitlines()
+    new = after.splitlines()
+    lines = []
+    for index in range(max(len(old), len(new))):
+        left = old[index] if index < len(old) else None
+        right = new[index] if index < len(new) else None
+        if left == right:
+            continue
+        if left is not None:
+            lines.append("- " + left)
+        if right is not None:
+            lines.append("+ " + right)
+        if len(lines) >= 40:
+            break
+    return "\n".join(lines) or "Bestand geschreven."
 
 
 def _public_route(decision: dict[str, Any]) -> dict[str, Any]:

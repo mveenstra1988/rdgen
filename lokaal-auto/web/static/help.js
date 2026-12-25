@@ -7,7 +7,7 @@ const HELP = [
   {
     id: "help-chat",
     title: "Chat",
-    body: "Typ een vraag en druk op Stuur. Auto kiest bij elke vraag opnieuw het model. Korte vragen gaan naar een lokaal model als dat klaarstaat. Code, tekst en zoekvragen gaan naar het sterkste gekoppelde model. Tijdens het antwoord zie je de tussenstappen. Daarna klappen ze dicht tot één regel, en je opent ze weer als je wilt. Een vraag stopt niet als één model mislukt. Bijlage stuurt tekst, pdf, Word, Excel, PowerPoint of een afbeelding mee. Bestand uit werkmap, Spreken, Klantwerk en Uitleg staan bij Meer opties. Typ / voor de commando's.",
+    body: "Typ een vraag en druk op Stuur. Auto kiest bij elke vraag opnieuw het model. Korte vragen gaan naar een lokaal model als dat klaarstaat. Code, tekst en zoekvragen gaan naar het sterkste gekoppelde model. Tijdens het antwoord zie je de tussenstappen. Daarna klappen ze dicht tot één regel, en je opent ze weer als je wilt. Een vraag stopt niet als één model mislukt. Als geen model antwoordt, blijft de vraag staan en kun je Hervat drukken. Een lang gesprek wordt vanzelf ingekort. De afspraken van het gesprek blijven bij elke vraag staan. Bijlage stuurt tekst, pdf, Word, Excel, PowerPoint of een afbeelding mee. Bestand uit werkmap, Spreken, Klantwerk en Uitleg staan bij Meer opties. Typ / voor de commando's.",
   },
   {
     id: "help-mode",

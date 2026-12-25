@@ -90,6 +90,48 @@ async def make_video(prompt: str) -> dict[str, str]:
     }
 
 
+def make_diagram(prompt: str) -> dict[str, str]:
+    from PIL import Image, ImageDraw, ImageFont
+
+    text = _clean_prompt(prompt)
+    parts = [part.strip() for part in re_split(text) if part.strip()][:6] or [text[:40]]
+    path = _images_dir() / (uuid.uuid4().hex[:10] + ".png")
+    image = Image.new("RGB", (960, 540), (247, 244, 238))
+    draw = ImageDraw.Draw(image)
+    font_path = next(
+        (
+            candidate
+            for candidate in (
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/System/Library/Fonts/Supplemental/Arial.ttf",
+            )
+            if Path(candidate).is_file()
+        ),
+        "",
+    )
+    font = ImageFont.truetype(font_path, 22) if font_path else ImageFont.load_default()
+    draw.text((36, 24), "Diagram", fill=(15, 110, 86), font=font)
+    width = 140
+    gap = 16
+    total = len(parts) * width + (len(parts) - 1) * gap
+    x = max(24, (960 - total) // 2)
+    y = 220
+    for index, part in enumerate(parts):
+        draw.rounded_rectangle((x, y, x + width, y + 80), radius=12, outline=(15, 110, 86), width=3, fill=(255, 255, 255))
+        draw.text((x + 10, y + 28), part[:16], fill=(20, 32, 28), font=font)
+        if index < len(parts) - 1:
+            draw.line((x + width, y + 40, x + width + gap, y + 40), fill=(15, 110, 86), width=3)
+        x += width + gap
+    image.save(path)
+    return {"name": path.name, "path": str(path), "url": f"/api/images/{path.name}", "prompt": text, "source": "lokaal"}
+
+
+def re_split(text: str) -> list[str]:
+    import re
+
+    return re.split(r"\s*(?:,|;|->|→| en | daarna )\s*", text)
+
+
 def local_sketch(prompt: str) -> dict[str, str]:
     from PIL import Image, ImageDraw, ImageFont
 
