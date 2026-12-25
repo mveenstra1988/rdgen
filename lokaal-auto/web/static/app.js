@@ -54,7 +54,26 @@ function renderMarkdown(text) {
 }
 
 function showEmpty() {
-  els.thread.innerHTML = `<div class="empty"><h2>Waar wil je aan werken?</h2><p>Auto kiest per vraag het model. Met een werkmap kan de chat bestanden lezen, aanpassen en commando's uitvoeren.</p></div>`;
+  els.thread.innerHTML = `<div class="empty"><h2>Waar wil je aan werken?</h2><div class="start-choices"><button type="button" data-start="vraag">Vragen</button><button type="button" data-start="site">Website bouwen</button><button type="button" data-start="storing">Storing oppakken</button></div></div>`;
+  bindStartChoices();
+}
+
+function bindStartChoices() {
+  els.thread.querySelectorAll("[data-start]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const kind = btn.dataset.start;
+      if (kind === "site") {
+        showView("editor");
+        return;
+      }
+      if (kind === "storing") {
+        document.getElementById("customer-work").checked = false;
+        state.task = "storing";
+        els.input.placeholder = "Wat is de storing?";
+      }
+      els.input.focus();
+    });
+  });
 }
 
 function addMessage(msg) {
@@ -108,9 +127,30 @@ function addMessage(msg) {
     }
     wrap.appendChild(vote);
   }
+  linkFiles(wrap, msg.content || "");
   els.thread.appendChild(wrap);
   els.thread.scrollTop = els.thread.scrollHeight;
   return wrap;
+}
+
+function linkFiles(wrap, text) {
+  const hits = [...String(text || "").matchAll(/(?:@)?([\w./-]+\.(?:html|css|js|md|json|py|txt))/g)];
+  const names = [...new Set(hits.map((item) => item[1]))].slice(0, 4);
+  if (!names.length) return;
+  const row = document.createElement("div");
+  row.className = "file-links";
+  for (const name of names) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ghost";
+    btn.textContent = "Open " + name;
+    btn.addEventListener("click", async () => {
+      showView("editor");
+      await openEditorFile(name);
+    });
+    row.appendChild(btn);
+  }
+  wrap.appendChild(row);
 }
 
 function showArtifact(text) {
@@ -158,14 +198,37 @@ async function refreshChats() {
   els.list.innerHTML = "";
   const chats = data.chats || [];
   const addChat = (chat, parent) => {
+    const row = document.createElement("div");
+    row.className = "chat-row";
     const btn = document.createElement("button");
     btn.type = "button";
     btn.textContent = chat.title || "Nieuwe chat";
     btn.className = chat.id === state.chatId ? "active" : "";
     btn.addEventListener("click", () => openChat(chat.id));
-    parent.appendChild(btn);
+    const pin = document.createElement("button");
+    pin.type = "button";
+    pin.className = "ghost pin";
+    pin.textContent = chat.pinned ? "Los" : "Vast";
+    pin.title = chat.pinned ? "Losmaken" : "Vastzetten";
+    pin.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      await api(`/api/chats/${chat.id}`, { method: "PATCH", body: JSON.stringify({ pinned: !chat.pinned }) });
+      await refreshChats();
+    });
+    row.appendChild(btn);
+    row.appendChild(pin);
+    parent.appendChild(row);
   };
-  for (const chat of chats.filter((item) => item.role !== "leider" && item.role !== "sub")) addChat(chat, els.list);
+  const plain = chats.filter((item) => item.role !== "leider" && item.role !== "sub");
+  const pinned = plain.filter((item) => item.pinned);
+  if (pinned.length) {
+    const label = document.createElement("p");
+    label.className = "chat-label";
+    label.textContent = "Vastgezet";
+    els.list.appendChild(label);
+    for (const chat of pinned) addChat(chat, els.list);
+  }
+  for (const chat of plain.filter((item) => !item.pinned)) addChat(chat, els.list);
   const projects = (await api("/api/projects")).projects || [];
   for (const project of projects) {
     const team = chats.filter((item) => item.project_id === project.id && (item.role === "leider" || item.role === "sub"));
@@ -246,6 +309,14 @@ async function refreshStatus() {
   for (const name of ["claude", "codex", "cursor", "grok"]) {
     if (cli[name]?.available) bits.push(name === "codex" ? "ChatGPT aan" : `${name} aan`);
   }
+  try {
+    const settings = await api("/api/settings");
+    const bouw = await api("/api/bouw");
+    const projectName = document.getElementById("project-pick").selectedOptions[0]?.textContent || "Geen project";
+    bits.push(projectName);
+    if (settings.workspace) bits.push(settings.workspace.split("/").filter(Boolean).pop());
+    bits.push(bouw.preview && bouw.preview.running ? "Preview aan" : "Preview uit");
+  } catch (_) {}
   els.status.textContent = bits.join(" · ");
   const current = els.pick.value || "auto";
   els.pick.innerHTML = `<option value="auto">Auto</option>`;
@@ -382,6 +453,45 @@ document.getElementById("toggle-rail").addEventListener("click", () => {
   }
   const collapsed = appShell.classList.toggle("rail-collapsed");
   localStorage.setItem("vit-rail", collapsed ? "dicht" : "open");
+});
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("vit-theme", theme);
+  document.getElementById("theme-toggle").textContent = theme === "light" ? "Donker" : "Licht";
+}
+applyTheme(localStorage.getItem("vit-theme") === "light" ? "light" : "dark");
+document.getElementById("theme-toggle").addEventListener("click", () => {
+  applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+});
+
+document.getElementById("dock-menu").addEventListener("click", () => {
+  els.rail.classList.toggle("open");
+});
+document.querySelectorAll("#dock [data-view]").forEach((btn) => {
+  btn.addEventListener("click", () => showView(btn.dataset.view));
+});
+
+document.addEventListener("keydown", (event) => {
+  const meta = event.metaKey || event.ctrlKey;
+  if (meta && event.key === "Enter") {
+    event.preventDefault();
+    document.getElementById("composer").requestSubmit();
+  }
+  if (meta && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    appShell.classList.remove("rail-collapsed");
+    els.rail.classList.add("open");
+    document.getElementById("chat-search").focus();
+  }
+  if (event.key === "Escape") {
+    if (els.settings.open) els.settings.close();
+    document.getElementById("chat-preview").hidden = true;
+    document.getElementById("preview-drag").hidden = true;
+    document.querySelector(".chat-split").classList.remove("with-preview");
+    document.querySelector(".fold[open]")?.removeAttribute("open");
+    els.rail.classList.remove("open");
+  }
 });
 
 const TIPS = {
@@ -778,10 +888,20 @@ document.getElementById("editor-save").addEventListener("click", async () => {
       body: JSON.stringify({ path, content: document.getElementById("editor-body").value }),
     });
     msg.textContent = "Bewaard.";
+    await refreshPreview();
   } catch (e) {
     msg.textContent = e.message;
   }
 });
+
+async function refreshPreview() {
+  const data = await api("/api/bouw");
+  if (!data.preview || !data.preview.running) return;
+  const url = data.preview.url + "?t=" + Date.now();
+  document.getElementById("bouw-frame").src = url;
+  document.getElementById("chat-frame").src = url;
+  await refreshStatus();
+}
 
 document.getElementById("make-image").addEventListener("click", async () => {
   const prompt = els.input.value.trim() || "beeld";
@@ -845,7 +965,7 @@ function listenOnce() {
 
 function showView(name) {
   for (const view of document.querySelectorAll(".view")) view.hidden = view.id !== `view-${name}`;
-  for (const btn of document.querySelectorAll(".modes button")) btn.classList.toggle("active", btn.dataset.view === name);
+  for (const btn of document.querySelectorAll(".modes button, #dock [data-view]")) btn.classList.toggle("active", btn.dataset.view === name);
   const titles = { chat: "Chat", models: "Modellen", bots: "Bots", import: "Importeren", skills: "Skills", editor: "Bouwen", help: "Handleiding" };
   els.title.textContent = titles[name] || "Chat";
   document.getElementById("model-wrap").hidden = name !== "chat";
@@ -1277,8 +1397,8 @@ document.getElementById("skills-adopt").addEventListener("click", async () => {
 
 async function boot() {
   try {
-    await refreshStatus();
     await refreshProjects();
+    await refreshStatus();
     await refreshChats();
     await refreshTasks();
     await refreshLibrary();

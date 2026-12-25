@@ -55,6 +55,7 @@ def list_chats(query: str = "", project_id: str = "", include_incognito: bool = 
                 "style": chat.get("style") or "gewoon",
                 "archived": bool(chat.get("archived")),
                 "role": chat.get("role") or "",
+                "pinned": bool(chat.get("pinned")),
             }
         )
     return found
@@ -93,6 +94,7 @@ def create_chat(
         "goal": "",
         "personalized": True,
         "archived": False,
+        "pinned": False,
         "approve_once": False,
     }
     chats.append(chat)

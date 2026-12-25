@@ -47,7 +47,7 @@ const HELP = [
   {
     id: "help-phone",
     title: "Telefoon, menu en taken",
-    body: "Laat de Mac aan staan. Open Instellingen, vul een pincode van minstens 4 cijfers in en zet Bereikbaar voor mijn telefoon aan. Open op je telefoon het adres dat daar verschijnt, op hetzelfde wifi. Zonder pincode blijft de chat dicht voor andere apparaten. Menu klapt het linkermenu in en uit. Meer opties klapt ook in. Taken en de bibliotheek staan bij Instellingen. Een taak start vanzelf zolang de app open is. Die kijkt eerst en wijzigt niets. De bibliotheek bewaart bijlagen en gemaakte beelden.",
+    body: "Laat de Mac aan staan. Open Instellingen, vul een pincode van minstens 4 cijfers in en zet Bereikbaar voor mijn telefoon aan. Open op je telefoon het adres dat daar verschijnt, op hetzelfde wifi. Zonder pincode blijft de chat dicht voor andere apparaten. Menu klapt het linkermenu in tot een smalle balk met iconen. Cmd-K of Ctrl-K zoekt een gesprek. Esc sluit een paneel. Meer opties klapt ook in. Taken en de bibliotheek staan bij Instellingen. Een taak start vanzelf zolang de app open is. Die kijkt eerst en wijzigt niets. De bibliotheek bewaart bijlagen en gemaakte beelden.",
   },
   {
     id: "help-commands",

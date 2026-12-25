@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>VIT AI system</title>
-  <link rel="stylesheet" href="/static/styles.css?v=rust3">
+  <link rel="stylesheet" href="/static/styles.css?v=icons3">
 </head>
 <body>
   <div id="login" class="login" hidden>
@@ -28,22 +28,22 @@
         </div>
       </div>
       <nav class="modes" aria-label="Onderdelen">
-        <button type="button" data-view="chat" class="active">Chat</button>
-        <button type="button" data-view="models">Modellen</button>
-        <button type="button" data-view="bots">Bots</button>
-        <button type="button" data-view="import">Importeren</button>
-        <button type="button" data-view="skills">Skills</button>
-        <button type="button" data-view="editor">Bouwen</button>
-        <button type="button" data-view="help">Handleiding</button>
+        <button type="button" data-view="chat" class="active" title="Chat"><span class="ico">C</span><span class="lbl">Chat</span></button>
+        <button type="button" data-view="models" title="Modellen"><span class="ico">M</span><span class="lbl">Modellen</span></button>
+        <button type="button" data-view="bots" title="Bots"><span class="ico">B</span><span class="lbl">Bots</span></button>
+        <button type="button" data-view="import" title="Importeren"><span class="ico">I</span><span class="lbl">Importeren</span></button>
+        <button type="button" data-view="skills" title="Skills"><span class="ico">S</span><span class="lbl">Skills</span></button>
+        <button type="button" data-view="editor" title="Bouwen"><span class="ico">W</span><span class="lbl">Bouwen</span></button>
+        <button type="button" data-view="help" title="Handleiding"><span class="ico">?</span><span class="lbl">Handleiding</span></button>
       </nav>
-      <button id="new-chat" class="ghost" type="button">Nieuwe chat</button>
+      <button id="new-chat" class="ghost" type="button" title="Nieuwe chat"><span class="ico">+</span><span class="lbl">Nieuwe chat</span></button>
       <input id="chat-search" placeholder="Zoek in gesprekken">
       <label class="rail-label">Project
         <select id="project-pick"><option value="">Geen project</option></select>
       </label>
       <button id="project-new" class="ghost" type="button">Nieuw project</button>
       <nav id="chat-list" class="chat-list" aria-label="Chats"></nav>
-      <button id="open-settings" class="ghost" type="button">Instellingen</button>
+      <button id="open-settings" class="ghost" type="button" title="Instellingen"><span class="ico">⚙</span><span class="lbl">Instellingen</span></button>
     </aside>
     <div id="rail-drag" class="drag" role="separator" aria-label="Menu breder of smaller"></div>
 
@@ -54,6 +54,7 @@
           <h1 id="view-title">Chat</h1>
           <p id="status-line">Klaarzetten…</p>
         </div>
+        <button id="theme-toggle" class="ghost" type="button">Licht</button>
         <label class="picker" id="model-wrap">
           <span>Deze vraag</span>
           <select id="model-pick"><option value="auto">Auto</option></select>
@@ -65,7 +66,11 @@
         <div id="thread" class="thread" aria-live="polite">
           <div class="empty">
             <h2>Waar wil je aan werken?</h2>
-            <p>Auto kiest per vraag het model. Zet Wijzigingen toestaan aan als de chat bestanden mag aanpassen. De volledige uitleg staat bij Handleiding.</p>
+            <div class="start-choices">
+              <button type="button" data-start="vraag">Vragen</button>
+              <button type="button" data-start="site">Website bouwen</button>
+              <button type="button" data-start="storing">Storing oppakken</button>
+            </div>
           </div>
         </div>
         <div id="preview-drag" class="drag" role="separator" aria-label="Preview breder of smaller" hidden></div>
@@ -445,6 +450,13 @@
         <div id="help-body" class="help-body"></div>
       </section>
     </main>
+    <nav id="dock" class="dock" aria-label="Onderdelen op de telefoon">
+      <button type="button" data-view="chat" class="active">Chat</button>
+      <button type="button" data-view="editor">Bouwen</button>
+      <button type="button" data-view="models">Modellen</button>
+      <button type="button" data-view="help">Help</button>
+      <button type="button" id="dock-menu">Menu</button>
+    </nav>
   </div>
 
   <dialog id="settings" class="sheet">
@@ -562,6 +574,6 @@
   </dialog>
 
   <script src="/static/help.js"></script>
-  <script src="/static/app.js?v=rust"></script>
+  <script src="/static/app.js?v=icons"></script>
 </body>
 </html>

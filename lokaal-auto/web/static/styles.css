@@ -35,8 +35,46 @@ button { cursor: pointer; }
   gap: 10px;
   padding: 10px;
 }
-.app.rail-collapsed { grid-template-columns: 1fr; }
-.app.rail-collapsed .rail, .app.rail-collapsed #rail-drag { display: none; }
+.app.rail-collapsed { grid-template-columns: 64px 1fr; }
+.app.rail-collapsed .rail { padding: 8px; align-items: center; }
+.app.rail-collapsed .brand div,
+.app.rail-collapsed .lbl,
+.app.rail-collapsed #chat-search,
+.app.rail-collapsed .rail-label,
+.app.rail-collapsed #project-new,
+.app.rail-collapsed #chat-list { display: none; }
+.app.rail-collapsed .modes button,
+.app.rail-collapsed #new-chat,
+.app.rail-collapsed #open-settings { width: 44px; justify-content: center; padding: 8px 0; }
+.app.rail-collapsed #rail-drag { display: none; }
+.ico { display: none; font-weight: 700; }
+.app.rail-collapsed .ico { display: inline; }
+.modes button, #new-chat, #open-settings { display: flex; align-items: center; gap: 8px; }
+html[data-theme="light"] {
+  --ink: #1b2430;
+  --muted: #5c6b7a;
+  --line: rgba(20, 32, 48, 0.14);
+  --glass: rgba(255, 255, 255, 0.78);
+  --glass-strong: rgba(255, 255, 255, 0.92);
+  --shadow: 0 16px 36px rgba(30, 48, 72, 0.12);
+  background: #eef3f8;
+  color: var(--ink);
+}
+html[data-theme="light"] .editor-hl { color: #1b2430; }
+html[data-theme="light"] #editor-body { caret-color: #1b2430; }
+html[data-theme="light"] body {
+  background:
+    radial-gradient(900px 500px at 10% -10%, rgba(88, 140, 255, 0.16), transparent 60%),
+    radial-gradient(800px 480px at 100% 0%, rgba(40, 160, 130, 0.12), transparent 55%),
+    #eef3f8;
+}
+.dock { display: none; }
+.chat-row { display: grid; grid-template-columns: 1fr auto; gap: 4px; align-items: center; }
+.chat-row .pin { padding: 4px 6px; font-size: 0.75rem; }
+.chat-label { margin: 8px 8px 2px; color: var(--muted); font-size: 0.78rem; }
+.start-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.start-choices button { border: 1px solid var(--line); background: rgba(255,255,255,0.05); border-radius: 8px; padding: 8px 12px; }
+.file-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .drag { cursor: col-resize; border-radius: 8px; background: rgba(255,255,255,0.04); }
 .drag:hover { background: rgba(142, 224, 200, 0.28); }
 .rail, .stage, .card, .sheet, .login-card, .bubble, .composer textarea, .picker select {
@@ -229,8 +267,18 @@ button { cursor: pointer; }
 #toggle-rail { display: inline-flex; }
 
 @media (max-width: 800px) {
-  .app, .app.rail-collapsed { grid-template-columns: 1fr; padding: 8px; }
-  .app.rail-collapsed .rail { display: flex; }
+  .app, .app.rail-collapsed { grid-template-columns: 1fr; padding: 8px 8px 72px; }
+  .app .rail, .app.rail-collapsed .rail { display: flex; }
+  .app.rail-collapsed .lbl, .app.rail-collapsed #chat-list, .app.rail-collapsed .brand div { display: initial; }
+  .app.rail-collapsed .ico { display: none; }
+  .dock {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+    position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 4;
+    padding: 6px; border-radius: 16px;
+    background: var(--glass-strong); border: 1px solid var(--line);
+  }
+  .dock button { border: 0; background: transparent; border-radius: 8px; padding: 8px 4px; }
+  .dock button.active { background: rgba(142, 224, 200, 0.16); }
   #rail-drag, #preview-drag, #bouw-drag { display: none; }
   .chat-split.with-preview, .bouw-split { grid-template-columns: 1fr; }
   .bouw-preview { min-height: 280px; }

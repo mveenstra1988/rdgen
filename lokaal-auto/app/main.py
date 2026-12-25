@@ -104,6 +104,7 @@ class ChatPatchIn(BaseModel):
     study: bool | None = None
     personalized: bool | None = None
     archived: bool | None = None
+    pinned: bool | None = None
     goal: str | None = None
 
 
