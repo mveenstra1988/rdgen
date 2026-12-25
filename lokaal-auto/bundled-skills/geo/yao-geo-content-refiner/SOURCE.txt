@@ -1,0 +1,4 @@
+Bron: https://github.com/yaojingang/yao-geo-skills
+Pad: skills/yao-geo-content-refiner/SKILL.md
+Sterren bij opname: 966
+Licentie: MIT

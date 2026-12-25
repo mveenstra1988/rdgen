@@ -1,0 +1,4 @@
+Bron: https://github.com/ericosiu/ai-marketing-skills
+Pad: content-ops/SKILL.md
+Sterren bij opname: 3994
+Licentie: MIT

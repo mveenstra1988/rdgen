@@ -1,0 +1,4 @@
+Bron: https://github.com/JeffLi1993/seo-audit-skill
+Pad: seo-audit/SKILL.md
+Sterren bij opname: 797
+Licentie: MIT

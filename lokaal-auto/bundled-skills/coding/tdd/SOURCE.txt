@@ -1,0 +1,4 @@
+Bron: https://github.com/mattpocock/skills
+Pad: skills/engineering/tdd/SKILL.md
+Sterren bij opname: 356877
+Licentie: MIT

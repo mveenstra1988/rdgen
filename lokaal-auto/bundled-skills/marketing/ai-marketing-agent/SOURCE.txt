@@ -1,0 +1,4 @@
+Bron: https://github.com/graphed-inc/marketing-skills
+Pad: skills/ai-marketing-agent/SKILL.md
+Sterren bij opname: 512
+Licentie: MIT

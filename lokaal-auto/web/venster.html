@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>VIT AI system venster</title>
+  <link rel="stylesheet" href="/static/styles.css?v=venster3">
+</head>
+<body class="venster-page">
+  <main class="venster">
+    <header>
+      <p class="eyebrow">VIT AI system</p>
+      <h1 id="venster-title">Venster</h1>
+      <p id="venster-status" class="hint">Laden…</p>
+    </header>
+
+    <section id="chat-pane" hidden>
+      <div id="venster-thread" class="thread"></div>
+      <form id="venster-composer" class="composer">
+        <textarea id="venster-input" rows="2" placeholder="Vraag in dit gesprek"></textarea>
+        <button class="primary" type="submit">Stuur</button>
+      </form>
+    </section>
+
+    <section id="project-pane" hidden>
+      <ul id="project-list" class="plain"></ul>
+      <p id="project-meta" class="hint"></p>
+      <p id="project-chat-count" class="hint"></p>
+      <ul id="project-chats" class="plain"></ul>
+      <h2>Kennisbank</h2>
+      <input id="project-kennis-vraag" placeholder="Vraag aan de kennisbank van dit project">
+      <button id="project-kennis-zoek" class="ghost" type="button">Zoeken</button>
+      <pre id="project-kennis-out" class="output"></pre>
+    </section>
+
+    <section id="design-pane" hidden>
+      <p class="hint">Beschrijf een pagina, een deck of een prototype. De ingelogde CLI of het lokale model maakt HTML en CSS op deze Mac. Er is geen share-link en geen cloudsleutel.</p>
+      <label>Soort
+        <select id="design-soort">
+          <option value="pagina">Pagina</option>
+          <option value="deck">Deck</option>
+          <option value="prototype">Prototype</option>
+        </select>
+      </label>
+      <textarea id="design-text" placeholder="Bijvoorbeeld: een korte opleverpagina voor een website, met kop, drie stappen en een contactregel."></textarea>
+      <button id="design-build" class="primary" type="button">Bouwen</button>
+      <iframe id="design-frame" title="Lokale ontwerppreview" hidden></iframe>
+    </section>
+  </main>
+  <script src="/static/venster.js?v=venster3"></script>
+</body>
+</html>

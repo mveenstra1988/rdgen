@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>VIT AI system</title>
+  <link rel="stylesheet" href="/static/styles.css?v=venster">
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <p class="eyebrow">VIT AI system</p>
+      <h1>Pincode</h1>
+      <p>Deze Mac deelt de app op je eigen netwerk. Vul de pincode in.</p>
+      <input id="pin" inputmode="numeric" autocomplete="one-time-code" placeholder="Pincode">
+      <button type="submit">Openen</button>
+      <p id="login-error" class="error" hidden></p>
+    </form>
+  </div>
+
+  <div class="app">
+    <aside class="rail">
+      <div class="brand">
+        <span class="mark">V</span>
+        <div>
+          <strong>VIT AI system</strong>
+          <small>chat, modellen en bots</small>
+        </div>
+      </div>
+      <nav class="modes" aria-label="Onderdelen">
+        <button type="button" data-view="chat" class="active" title="Chat"><span class="ico">C</span><span class="lbl">Chat</span></button>
+        <button type="button" data-view="models" title="Modellen"><span class="ico">M</span><span class="lbl">Modellen</span></button>
+        <button type="button" data-view="bots" title="Bots"><span class="ico">B</span><span class="lbl">Bots</span></button>
+        <button type="button" data-view="import" title="Importeren"><span class="ico">I</span><span class="lbl">Importeren</span></button>
+        <button type="button" data-view="skills" title="Skills"><span class="ico">S</span><span class="lbl">Skills</span></button>
+        <button type="button" data-view="editor" title="Bouwen"><span class="ico">W</span><span class="lbl">Bouwen</span></button>
+        <button type="button" data-view="help" title="Handleiding"><span class="ico">?</span><span class="lbl">Handleiding</span></button>
+      </nav>
+      <button id="new-chat" class="ghost" type="button" title="Nieuwe chat"><span class="ico">+</span><span class="lbl">Nieuwe chat</span></button>
+      <button id="open-zoek" class="ghost" type="button" title="Zoeken in de hele app"><span class="ico">⌕</span><span class="lbl">Zoeken</span></button>
+      <p id="pin-drop" class="chat-label drop">Sleep hier om vast te zetten</p>
+      <input id="chat-search" placeholder="Zoek in gesprekken">
+      <label class="rail-label">Project
+        <select id="project-pick"><option value="">Geen project</option></select>
+      </label>
+      <button id="project-new" class="ghost" type="button">Nieuw project</button>
+      <nav id="chat-list" class="chat-list" aria-label="Chats"></nav>
+      <button id="open-settings" class="ghost" type="button" title="Instellingen"><span class="ico">⚙</span><span class="lbl">Instellingen</span></button>
+    </aside>
+    <div id="rail-drag" class="drag" role="separator" aria-label="Menu breder of smaller"></div>
+
+    <main class="stage">
+      <header class="top">
+        <button id="toggle-rail" class="icon" type="button" aria-label="Menu">Menu</button>
+        <div>
+          <h1 id="view-title">Chat</h1>
+          <p id="status-line">Klaarzetten…</p>
+          <p id="context-line" class="hint">Gesprek nog kort.</p>
+          <p id="project-carry" class="hint"></p>
+          <details id="pack-fold" class="fold" hidden>
+            <summary>Wat deze vraag meekrijgt</summary>
+            <pre id="pack-body" class="output"></pre>
+          </details>
+        </div>
+        <button id="theme-toggle" class="ghost" type="button">Licht</button>
+        <label class="picker" id="model-wrap">
+          <span>Deze vraag</span>
+          <select id="model-pick"><option value="auto">Auto</option></select>
+        </label>
+      </header>
+
+      <section id="view-chat" class="view">
+        <div class="chat-split">
+        <div id="thread" class="thread" aria-live="polite">
+          <div class="empty">
+            <h2>Waar wil je aan werken?</h2>
+            <div class="start-choices">
+              <button type="button" data-start="vraag">Vragen</button>
+              <button type="button" data-start="site">Website bouwen</button>
+              <button type="button" data-start="storing">Storing oppakken</button>
+              <button type="button" data-start="dag">Dagstart</button>
+            </div>
+            <div id="day-start" class="hint"></div>
+          </div>
+        </div>
+        <div id="preview-drag" class="drag" role="separator" aria-label="Preview breder of smaller" hidden></div>
+        <aside id="chat-preview" class="chat-preview" hidden>
+          <div class="row">
+            <strong>Site</strong>
+            <button id="chat-preview-open" class="ghost" type="button">Preview</button>
+            <button id="chat-preview-close" class="ghost" type="button">Dicht</button>
+          </div>
+          <iframe id="chat-frame" title="Lokale preview naast de chat"></iframe>
+          <div id="chat-changes" class="hint"></div>
+        </aside>
+        </div>
+        <div class="composer-tools">
+          <label>Modus
+            <select id="work-mode">
+              <option value="chat">Chat</option>
+              <option value="plan">Plan</option>
+              <option value="agent" selected>Agent</option>
+            </select>
+          </label>
+          <label class="check"><input id="allow-changes" type="checkbox"> Wijzigingen toestaan</label>
+          <label class="check"><input id="scope-files" type="checkbox" checked> Alleen genoemde bestanden</label>
+          <button id="resume-chat" class="ghost" type="button" hidden>Hervat</button>
+          <button id="compact-chat" class="ghost" type="button">Gesprek inkorten</button>
+        </div>
+        <label class="rules-box">Afspraken voor dit gesprek
+          <textarea id="chat-rules" rows="2" placeholder="Wat moet bij elke vraag blijven gelden?"></textarea>
+        </label>
+        <div id="live-changes" class="card" hidden>
+          <h3>Wijziging nu</h3>
+          <pre id="live-changes-body" class="output"></pre>
+        </div>
+        <details class="fold">
+          <summary>Meer opties</summary>
+          <p class="hint">Deze opties gelden voor de volgende vraag. Laat ze dicht als je ze niet nodig hebt.</p>
+          <div class="tool-grid">
+            <button id="pick-file" class="ghost" type="button">Bestand uit werkmap</button>
+            <button id="voice" class="ghost" type="button">Spreken</button>
+            <label class="check"><input id="customer-work" type="checkbox"> Klantwerk</label>
+            <button id="help-chat" class="ghost help-jump" type="button" data-help-target="help-chat">Uitleg</button>
+            <button id="task-ticket" class="ghost" type="button">Ticket</button>
+            <button id="task-storing" class="ghost" type="button">Storing</button>
+            <button id="task-offerte" class="ghost" type="button">Offerte</button>
+            <button id="task-handover" class="ghost" type="button">Overdracht</button>
+            <button id="look-screen" class="ghost" type="button">Kijk mee</button>
+            <button id="split-answer" class="ghost" type="button">Splits klanttekst</button>
+            <button id="servicehub-open" class="ghost" type="button">ServiceHub-antwoord</button>
+            <button id="speak-answer" class="ghost" type="button">Voorlezen</button>
+            <button id="make-image" class="ghost" type="button">Beeld maken</button>
+            <button id="make-diagram" class="ghost" type="button">Diagram maken</button>
+            <button id="talk" class="ghost" type="button">Gesprek</button>
+            <button id="regen-answer" class="ghost" type="button">Opnieuw</button>
+            <button id="copy-answer" class="ghost" type="button">Antwoord kopiëren</button>
+            <button id="archive-chat" class="ghost" type="button">Archiveren</button>
+            <button id="keep-chat" class="ghost" type="button">Gesprek bewaren</button>
+            <button id="make-video" class="ghost" type="button">Video maken</button>
+            <button id="stop-speak" class="ghost" type="button">Stop voorlezen</button>
+          <button id="save-skill" class="ghost" type="button">Bewaar als skill</button>
+            <button id="open-chat-window" class="ghost" type="button">Chat in venster</button>
+            <button id="open-project-window" class="ghost" type="button">Project in venster</button>
+            <button id="open-design-window" class="ghost" type="button">Ontwerp</button>
+        </div>
+        <div id="yes-card" class="card" hidden>
+          <h3>Deze actie wacht op jouw ja</h3>
+          <pre id="yes-body" class="output"></pre>
+          <div class="row">
+            <button id="yes-allow" class="primary" type="button">Toestaan</button>
+            <button id="yes-deny" class="ghost" type="button">Weigeren</button>
+          </div>
+        </div>
+          <div class="tool-grid tool-selects">
+            <label>Stijl
+              <select id="style-pick">
+                <option value="gewoon">Gewoon</option>
+                <option value="kort">Kort</option>
+                <option value="uitleg">Uitleg</option>
+                <option value="formeel">Formeel</option>
+                <option value="eigen">Eigen</option>
+              </select>
+            </label>
+            <label>Rechten
+              <select id="permission-pick">
+                <option value="vragen">Eerst vragen</option>
+                <option value="plan">Alleen plan</option>
+                <option value="wijzigingen">Wijzigingen</option>
+              </select>
+            </label>
+            <label>Toon
+              <select id="tone-pick">
+                <option value="gewoon">Gewoon</option>
+                <option value="direct">Direct</option>
+                <option value="luchtig">Luchtig</option>
+              </select>
+            </label>
+            <label>Metgezel
+              <select id="companion-pick">
+                <option value="">Geen</option>
+                <option value="rustig">Rustig</option>
+                <option value="direct">Direct</option>
+                <option value="vrolijk">Vrolijk</option>
+              </select>
+            </label>
+          </div>
+          <div class="tool-grid">
+            <label class="check"><input id="research-on" type="checkbox"> Onderzoek</label>
+            <label class="check"><input id="thinking-on" type="checkbox"> Nadenken</label>
+            <label class="check"><input id="incognito-on" type="checkbox"> Zonder geschiedenis</label>
+            <label class="check"><input id="study-on" type="checkbox"> Studiemodus</label>
+            <label class="check"><input id="search-on" type="checkbox"> Zoeken</label>
+            <label class="check"><input id="deepsearch-on" type="checkbox"> DeepSearch</label>
+            <label class="check"><input id="together-on" type="checkbox"> Samen</label>
+            <label class="check"><input id="choice-on" type="checkbox"> Twee antwoorden</label>
+          </div>
+        </details>
+        <p id="video-note" class="hint"></p>
+        <video id="made-video" controls hidden></video>
+        <div id="slash-menu" class="slash-menu" hidden></div>
+        <p id="image-note" class="hint"></p>
+        <img id="made-image" alt="" hidden>
+        <div id="preview" class="card" hidden>
+          <h3>Dit gaat naar de AI</h3>
+          <pre id="preview-body" class="output"></pre>
+          <button id="preview-send" class="primary" type="button">Versturen</button>
+        </div>
+        <div id="servicehub-card" class="card" hidden>
+          <h3>ServiceHub-antwoord</h3>
+          <p class="hint">Mail, WhatsApp en gesprekken blijven in ServiceHub. Haal het bericht daar op. Eerst zie je de klanttekst. Versturen kan pas na ja. Automatisch versturen staat standaard uit.</p>
+          <label>Kanaal
+            <select id="servicehub-channel">
+              <option value="mail">Mail</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="call">Gesprek</option>
+            </select>
+          </label>
+          <label>Antwoorden als
+            <select id="servicehub-persona">
+              <option value="saskia">Saskia</option>
+              <option value="richard">Richard</option>
+              <option value="rick">Rick</option>
+            </select>
+          </label>
+          <div class="row">
+            <button id="servicehub-load" class="ghost" type="button">Ophalen uit ServiceHub</button>
+          </div>
+          <ul id="servicehub-list" class="plain"></ul>
+          <textarea id="servicehub-incoming" rows="4" placeholder="Het klantbericht uit ServiceHub verschijnt hier"></textarea>
+          <button id="servicehub-draft" class="primary" type="button">Concept maken</button>
+          <p class="hint">Klanttekst eerst</p>
+          <pre id="servicehub-customer" class="output"></pre>
+          <p class="hint">Concept</p>
+          <pre id="servicehub-draft-body" class="output"></pre>
+          <div class="row">
+            <button id="servicehub-yes" class="primary" type="button">Ja</button>
+            <button id="servicehub-no" class="ghost" type="button">Nee</button>
+            <button id="servicehub-send" class="ghost" type="button">Versturen</button>
+          </div>
+          <p id="servicehub-msg" class="hint"></p>
+        </div>
+        <form id="composer" class="composer">
+          <label class="ghost attach">Bijlage<input id="attach" type="file" multiple hidden></label>
+          <textarea id="input" rows="1" placeholder="Vraag iets, of geef een taak"></textarea>
+          <button type="submit">Stuur</button>
+        </form>
+        <p id="attach-list" class="hint"></p>
+        <aside id="artifact" class="card" hidden>
+          <h3>Resultaat</h3>
+          <pre id="artifact-body" class="output"></pre>
+          <div class="row">
+            <button id="artifact-copy" class="ghost" type="button">Kopiëren</button>
+            <button id="artifact-save" class="ghost" type="button">Bewaren</button>
+          </div>
+        </aside>
+      </section>
+
+      <section id="view-models" class="view panel" hidden>
+        <div class="hero">
+          <h2>Lokale modellen</h2>
+          <p id="machine-line">Deze Mac wordt bekeken.</p>
+        </div>
+        <div class="cards" id="model-cards"></div>
+        <div class="hero">
+          <h2>Alle modellen</h2>
+          <p>Kies een model uit de lijst, of zoek op naam. Downloaden en laden gebeurt via de lokale runtime van LM Studio.</p>
+        </div>
+        <div class="hero">
+          <h2>Ontdekken</h2>
+          <p>Zoek in dezelfde modelbron als LM Studio: Hugging Face. Kies GGUF of MLX, en download daarna.</p>
+        </div>
+        <div class="row">
+          <input id="discover-search" placeholder="Zoek een model, bijvoorbeeld qwen of gemma">
+          <select id="discover-format">
+            <option value="">Alle formaten</option>
+            <option value="gguf">GGUF</option>
+            <option value="mlx">MLX</option>
+          </select>
+          <button id="discover-run" class="primary" type="button">Zoeken</button>
+        </div>
+        <div id="discover-list" class="model-list"></div>
+        <div class="row">
+          <input id="model-search" placeholder="Zoek in de lijst hieronder, of plak een Hugging Face-link">
+          <button id="model-download-search" class="primary" type="button">Downloaden</button>
+        </div>
+        <div id="model-list" class="model-list"></div>
+        <div class="hero">
+          <h2>Laden</h2>
+          <p>Zelfde keuzes als bij het laden in LM Studio: contextlengte en hoeveel er naar de GPU gaat.</p>
+        </div>
+        <div class="row">
+          <input id="load-context" type="number" min="1" placeholder="Contextlengte, leeg is standaard">
+          <select id="load-gpu">
+            <option value="max">GPU max</option>
+            <option value="auto">GPU auto</option>
+            <option value="off">GPU uit</option>
+            <option value="0.5">GPU half</option>
+          </select>
+        </div>
+        <div class="hero">
+          <h2>Mijn modellen</h2>
+          <p>Wat al op schijf staat. Importeer een eigen modelbestand, of haal alles uit het geheugen.</p>
+        </div>
+        <div id="disk-list" class="model-list"></div>
+        <div class="row">
+          <input id="import-path" placeholder="Pad naar een modelbestand, bijvoorbeeld /Users/jij/Downloads/model.gguf">
+          <button id="import-run" class="ghost" type="button">Importeren</button>
+          <button id="unload-all" class="ghost" type="button">Alles uit geheugen</button>
+        </div>
+        <div class="hero">
+          <h2>Server en runtime</h2>
+          <p id="server-line">De lokale server wordt bekeken.</p>
+        </div>
+        <div class="row">
+          <button id="server-start" class="primary" type="button">Server starten</button>
+          <button id="server-stop" class="ghost" type="button">Server stoppen</button>
+          <button id="runtime-list" class="ghost" type="button">Runtimes tonen</button>
+          <button id="runtime-update" class="ghost" type="button">Runtime bijwerken</button>
+          <button id="server-logs" class="ghost" type="button">Serverlog</button>
+        </div>
+        <pre id="runtime-output" class="output"></pre>
+        <div class="hero">
+          <h2>Vergelijken</h2>
+          <p>Stuur dezelfde vraag naar twee geladen modellen, zoals in de Playground.</p>
+        </div>
+        <div class="row">
+          <input id="compare-a" placeholder="Eerste model">
+          <input id="compare-b" placeholder="Tweede model">
+        </div>
+        <textarea id="compare-prompt" rows="3" placeholder="De vraag voor beide modellen"></textarea>
+        <button id="compare-run" class="primary" type="button">Vergelijken</button>
+        <div class="split">
+          <pre id="compare-left" class="output"></pre>
+          <pre id="compare-right" class="output"></pre>
+        </div>
+        <p id="model-note" class="hint"></p>
+        <button id="prepare-models" class="primary" type="button">Server starten en geladen modellen klaarzetten</button>
+      </section>
+
+      <section id="view-bots" class="view panel" hidden>
+        <div class="hero">
+          <h2>Bots en teams</h2>
+          <p>Een bot doet één taak. Een team laat meerdere bots na elkaar werken.</p>
+        </div>
+        <div class="split">
+          <form id="bot-form" class="card">
+            <h3>Nieuwe bot</h3>
+            <input id="bot-name" placeholder="Naam">
+            <textarea id="bot-instruction" rows="4" placeholder="Wat moet deze bot doen?"></textarea>
+            <button class="primary" type="submit">Bot bewaren</button>
+          </form>
+          <form id="team-form" class="card">
+            <h3>Nieuw team</h3>
+            <input id="team-name" placeholder="Teamnaam">
+            <div id="team-members" class="checks"></div>
+            <button class="primary" type="submit">Team bewaren</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3>Starten</h3>
+          <textarea id="bot-task" rows="3" placeholder="Welke taak moeten ze doen?"></textarea>
+          <div class="row">
+            <select id="bot-pick"></select>
+            <select id="team-pick"></select>
+          </div>
+          <div class="row">
+            <button id="run-bot" class="primary" type="button">Start bot</button>
+            <button id="run-team" class="ghost" type="button">Start team</button>
+          </div>
+          <pre id="bot-output" class="output"></pre>
+        </div>
+      </section>
+
+      <section id="view-import" class="view panel" hidden>
+        <div class="hero">
+          <h2>Importeren</h2>
+          <p>Haalt gesprekken, projecten, skills, regels en geheugen uit Claude, ChatGPT, Codex en Cursor op deze Mac. Er worden geen wachtwoorden of inlogtokens gelezen.</p>
+        </div>
+        <div class="cards" id="import-cards"></div>
+        <button id="import-run" class="primary" type="button">Alles importeren</button>
+        <p id="import-msg" class="hint"></p>
+      </section>
+
+      <section id="view-editor" class="view panel" hidden>
+        <div class="hero">
+          <h2>Bouwen</h2>
+          <p>Links de code, rechts de site. Alles blijft op deze computer.</p>
+        </div>
+        <div class="bouw-bar">
+          <button id="bouw-website" class="ghost" type="button">Website</button>
+          <button id="bouw-landing" class="ghost" type="button">Landing</button>
+          <button id="bouw-app" class="ghost" type="button">App</button>
+          <button id="bouw-preview" class="primary" type="button">Preview starten</button>
+          <button id="bouw-preview-stop" class="ghost" type="button">Preview stoppen</button>
+          <button id="bouw-desktop" class="ghost" type="button">Desktop</button>
+          <button id="bouw-phone" class="ghost" type="button">Telefoon</button>
+          <button id="bouw-shot" class="ghost" type="button">Screenshot</button>
+        </div>
+        <div class="bouw-split">
+          <div class="bouw-code">
+            <div class="row">
+              <input id="editor-zoek" placeholder="Zoek in bestanden en tekst">
+              <button id="editor-zoek-run" class="ghost" type="button">Zoeken</button>
+              <input id="editor-new" placeholder="nieuw-bestand.txt">
+              <button id="editor-create" class="ghost" type="button">Nieuw bestand</button>
+            </div>
+            <div class="editor-grid">
+              <div id="editor-files" class="card"></div>
+              <div class="card editor-wrap">
+                <p id="editor-path" class="hint"></p>
+                <pre id="editor-hl" class="editor-hl" aria-hidden="true"></pre>
+                <textarea id="editor-body" rows="18" spellcheck="false" placeholder="Kies links een bestand."></textarea>
+                <button id="editor-save" class="ghost" type="button">Bewaren</button>
+                <pre id="editor-diff" class="output" hidden></pre>
+                <div id="editor-diff-actions" class="row" hidden>
+                  <button id="editor-diff-ok" class="primary" type="button">Zo bewaren</button>
+                  <button id="editor-diff-no" class="ghost" type="button">Niet bewaren</button>
+                </div>
+                <button id="editor-open-chat" class="ghost" type="button">Open dit bestand in de chat</button>
+                <p id="editor-msg" class="hint"></p>
+              </div>
+            </div>
+          </div>
+          <div id="bouw-drag" class="drag" role="separator" aria-label="Code en preview verdelen"></div>
+          <div class="bouw-preview">
+            <iframe id="bouw-frame" class="bouw-frame" title="Preview van de lokale site"></iframe>
+            <img id="bouw-shot-img" alt="Screenshot van de lokale site" hidden>
+          </div>
+        </div>
+        <details class="fold">
+          <summary>Wijzigingen</summary>
+          <p class="hint">Eerst zien wat er veranderd is. Houden of terugzetten.</p>
+          <div id="bouw-changes" class="card"></div>
+          <div class="row">
+            <button id="bouw-keep" class="ghost" type="button">Wijzigingen houden</button>
+            <button id="bouw-revert" class="ghost" type="button">Wijzigingen terugzetten</button>
+          </div>
+        </details>
+        <details class="fold">
+          <summary>Lokale git</summary>
+          <p class="hint">Alleen op deze computer. Er gaat niets naar GitHub.</p>
+          <pre id="bouw-git" class="output"></pre>
+          <div class="row">
+            <button id="bouw-git-init" class="ghost" type="button">Git starten</button>
+            <input id="bouw-branch" placeholder="nieuwe-branch">
+            <button id="bouw-git-branch" class="ghost" type="button">Branch maken</button>
+            <input id="bouw-commit" placeholder="Commitbericht">
+            <button id="bouw-git-commit" class="ghost" type="button">Lokaal committen</button>
+          </div>
+        </details>
+        <details class="fold">
+          <summary>Huisstijl</summary>
+          <p class="hint">Geldt voor het gekozen project en voor een nieuw startpunt.</p>
+          <div class="row">
+            <input id="brand-name" placeholder="Naam">
+            <input id="brand-color" placeholder="Kleur, bijvoorbeeld #0f6e56">
+            <input id="brand-font" placeholder="Letter">
+            <input id="brand-tone" placeholder="Toon">
+            <button id="brand-save" class="ghost" type="button">Huisstijl bewaren</button>
+          </div>
+        </details>
+        <details class="fold">
+          <summary>Oplevercheck</summary>
+          <button id="bouw-check" class="ghost" type="button">Check uitvoeren</button>
+          <button id="bouw-oplevering" class="ghost" type="button">Oplevering nalopen</button>
+          <ul id="bouw-check-list" class="plain"></ul>
+          <div id="delivery-report" class="hint"></div>
+        </details>
+        <details class="fold">
+          <summary>Terminal</summary>
+          <p class="hint">Commando's blijven in de werkmap. Geen sudo.</p>
+          <div class="row">
+            <input id="bouw-terminal-cmd" placeholder="Commando, bijvoorbeeld pwd">
+            <button id="bouw-terminal-run" class="ghost" type="button">Uitvoeren</button>
+          </div>
+          <pre id="bouw-terminal" class="output"></pre>
+        </details>
+        <details class="fold">
+          <summary>Gegevens en geheimen</summary>
+          <p class="hint">Een lokale database is te bekijken. Waarden uit .env gaan niet naar het model. Hier zie je alleen de namen.</p>
+          <p id="bouw-env" class="hint"></p>
+          <div class="row">
+            <select id="bouw-db"></select>
+            <button id="bouw-db-open" class="ghost" type="button">Database openen</button>
+          </div>
+          <pre id="bouw-db-out" class="output"></pre>
+        </details>
+        <details class="fold">
+          <summary>Onderdelen</summary>
+          <p class="hint">Kop, voet, formulier en knop blijven lokaal bewaard en kun je in een bestand zetten.</p>
+          <div id="bouw-parts" class="row"></div>
+        </details>
+        <details class="fold">
+          <summary>Staging en productie</summary>
+          <p class="hint">Eerst een lokale stagingmap. Productie alleen naar een map op deze computer, en pas na ja.</p>
+          <div class="row">
+            <button id="bouw-stage" class="ghost" type="button">Staging klaarzetten</button>
+            <input id="bouw-prod" placeholder="Lokale productiemap">
+            <button id="bouw-publish" class="ghost" type="button">Naar productie</button>
+          </div>
+        </details>
+        <p id="bouw-msg" class="hint"></p>
+      </section>
+
+      <section id="view-skills" class="view panel" hidden>
+        <div class="hero">
+          <h2>Skills en routers</h2>
+          <p>De hoogste skills van GitHub voor codering, webdesign, security, SEO, GEO en marketing staan er al in. Overnemen haalt ook skills uit Claude, Cursor en de werkmap. Per vraag gaan alleen de passende instructies mee.</p>
+        </div>
+        <div class="row" id="skill-filters">
+          <button class="ghost" type="button" data-skill-filter="">Alles</button>
+          <button class="ghost" type="button" data-skill-filter="coding">Codering</button>
+          <button class="ghost" type="button" data-skill-filter="webdesign">Webdesign</button>
+          <button class="ghost" type="button" data-skill-filter="security">Security</button>
+          <button class="ghost" type="button" data-skill-filter="seo">SEO</button>
+          <button class="ghost" type="button" data-skill-filter="geo">GEO</button>
+          <button class="ghost" type="button" data-skill-filter="marketing">Marketing</button>
+        </div>
+        <button id="skills-adopt" class="primary" type="button">Overnemen</button>
+        <p id="skills-msg" class="hint"></p>
+        <div class="cards" id="skill-cards"></div>
+      </section>
+
+      <section id="view-help" class="view panel" hidden>
+        <div class="hero">
+          <h2>Handleiding</h2>
+          <p>Hier staat hoe VIT AI system werkt. Klap een onderdeel open, of zoek op een woord.</p>
+        </div>
+        <input id="help-search" placeholder="Zoek in de handleiding">
+        <div id="help-body" class="help-body"></div>
+      </section>
+    </main>
+    <nav id="dock" class="dock" aria-label="Onderdelen op de telefoon">
+      <button type="button" data-view="chat" class="active">Chat</button>
+      <button type="button" data-view="editor">Bouwen</button>
+      <button type="button" data-view="models">Modellen</button>
+      <button type="button" data-view="help">Help</button>
+      <button type="button" id="dock-menu">Menu</button>
+    </nav>
+  </div>
+
+  <dialog id="zoekvenster" class="sheet">
+    <form method="dialog" class="sheet-head">
+      <h2>Zoeken</h2>
+      <button value="close">Sluiten</button>
+    </form>
+    <div class="sheet-body">
+      <input id="zoek-alles" placeholder="Gesprek, bestand of instelling">
+      <div id="zoek-hits" class="zoek-hits"></div>
+    </div>
+  </dialog>
+
+  <div id="rondleiding" class="tour" hidden>
+    <div class="tour-card">
+      <p id="tour-step" class="hint">Stap 1 van 4</p>
+      <h2 id="tour-title">Werkmap</h2>
+      <p id="tour-text">Kies bij Instellingen de map waarin de app mag werken.</p>
+      <div class="row">
+        <button id="tour-skip" class="ghost" type="button">Overslaan</button>
+        <button id="tour-next" class="primary" type="button">Volgende</button>
+      </div>
+    </div>
+  </div>
+
+  <dialog id="settings" class="sheet">
+    <form method="dialog" class="sheet-head">
+      <h2>Instellingen</h2>
+      <button value="close">Sluiten</button>
+    </form>
+    <div class="sheet-body">
+      <section>
+        <h3>Werkmap</h3>
+        <p class="hint">Kies de map waarin Claude, ChatGPT en Cursor bestanden mogen lezen en aanpassen, net als in die programma's zelf.</p>
+        <input id="workspace" placeholder="/Users/jij/project">
+        <label>Vaste instructies<textarea id="instructions" rows="3" placeholder="Hoe moet de AI altijd werken?"></textarea></label>
+        <label>Eigen stijl<textarea id="custom-style" rows="2" placeholder="Geldt als je bij Stijl Eigen kiest."></textarea></label>
+      </section>
+      <section>
+        <h3>Project</h3>
+        <p class="hint">Kies een project in het menu. Daarna staan hier de instructies, bestanden en de projectleider.</p>
+        <p id="project-empty" class="hint">Er is nog geen project gekozen.</p>
+        <details id="project-card" class="card fold" hidden>
+          <summary>Dit project</summary>
+          <input id="project-name" placeholder="Naam van het project">
+          <textarea id="project-instructions" rows="3" placeholder="Instructies die bij elk gesprek in dit project horen"></textarea>
+          <label>Geheugen van dit project
+            <select id="project-memory">
+              <option value="default">Gewoon geheugen</option>
+              <option value="project">Alleen dit project</option>
+            </select>
+          </label>
+          <label class="check"><input id="project-customer" type="checkbox"> Klantproject</label>
+          <label class="ghost attach">Projectbestand<input id="project-file" type="file" hidden></label>
+          <p id="project-files" class="hint"></p>
+          <button id="project-save" class="primary" type="button">Project bewaren</button>
+          <label>Werkdossier<textarea id="project-dossier-goal" rows="2" placeholder="Doel van de klus"></textarea></label>
+          <textarea id="project-decisions" rows="2" placeholder="Besluiten, één per regel"></textarea>
+          <textarea id="project-open" rows="2" placeholder="Nog open, één per regel"></textarea>
+          <textarea id="project-promised" rows="2" placeholder="Beloofd aan de klant, één per regel"></textarea>
+          <textarea id="project-goal" rows="2" placeholder="Doel van het project"></textarea>
+          <label class="check"><input id="project-auto" type="checkbox"> Leider mag de werkmap wijzigen</label>
+          <button id="project-lead" class="primary" type="button">Project laten afronden</button>
+          <button id="project-stop" class="ghost" type="button">Project stoppen</button>
+          <p class="hint">Eén leider geeft de sub-agents opdrachten en rondt het project zelf af. Andere gesprekken zien wat er al gebeurd is. Klantwerk en een gesprek zonder geschiedenis blijven erbuiten.</p>
+          <pre id="project-lead-out" class="output"></pre>
+          <p id="project-msg" class="hint"></p>
+        </details>
+      </section>
+      <section>
+        <h3>Taken</h3>
+        <p class="hint">Een taak start vanzelf zolang deze app open is. Hij leest en maakt een concept. Hij verstuurt niets en wijzigt geen klantsysteem.</p>
+        <input id="task-text" placeholder="Wat moet er gebeuren?">
+        <div class="row">
+          <input id="task-minutes" type="number" min="1" value="30" placeholder="Minuten">
+          <label class="check"><input id="task-repeat" type="checkbox"> Herhalen</label>
+          <button id="task-save" class="ghost" type="button">Taak plannen</button>
+        </div>
+        <ul id="task-list" class="plain"></ul>
+      </section>
+      <section>
+        <h3>Kennisbank</h3>
+        <p class="hint">Index van een map of project. Zoeken blijft op deze Mac en noemt het bestand. Het lokale embeddingmodel wordt gebruikt als het klaarstaat.</p>
+        <input id="kennis-map" placeholder="Map, leeg is de werkmap">
+        <div class="row">
+          <button id="kennis-index" class="ghost" type="button">Map indexeren</button>
+          <button id="kennis-zoek" class="ghost" type="button">Zoeken in kennisbank</button>
+        </div>
+        <input id="kennis-vraag" placeholder="Vraag aan de kennisbank">
+        <pre id="kennis-out" class="output"></pre>
+      </section>
+      <section>
+        <h3>Bibliotheek</h3>
+        <p class="hint">Bijlagen en gemaakte beelden van deze app.</p>
+        <ul id="library-list" class="plain"></ul>
+      </section>
+      <section>
+        <h3>Geheugen</h3>
+        <p class="hint">Wat de chat mag onthouden. Klantwerk en een gesprek zonder geschiedenis komen hier niet in.</p>
+        <textarea id="memory-text" rows="4" placeholder="Nog niets onthouden."></textarea>
+        <button id="memory-save" class="ghost" type="button">Geheugen bewaren</button>
+      </section>
+      <section>
+        <h3>Aanpassingen</h3>
+        <p class="hint">Als je iets aangeeft of mist, past de tool zich hierop aan. Klantwerk komt hier niet in.</p>
+        <textarea id="adapt-text" rows="4" placeholder="Nog geen aanpassingen."></textarea>
+        <button id="adapt-save" class="ghost" type="button">Aanpassingen bewaren</button>
+      </section>
+      <section>
+        <h3>Abonnementen</h3>
+        <p class="hint">Alleen abonnementen. Log in met het officiële programma. De app vraagt geen sleutel en leest geen login uit.</p>
+        <label class="check"><input id="cli-claude" type="checkbox" checked> Claude</label>
+        <label class="check"><input id="cli-codex" type="checkbox" checked> ChatGPT</label>
+        <label class="check"><input id="cli-cursor" type="checkbox" checked> Cursor</label>
+        <label class="check"><input id="cli-gemini" type="checkbox" checked> Gemini</label>
+        <label class="check"><input id="cli-grok" type="checkbox" checked> Grok</label>
+        <p class="hint">Een Gemini-abonnement loopt via Antigravity. Log één keer in met <code>agy</code>. Grok loopt via het officiële programma. Log in met <code>grok login</code>.</p>
+        <p id="cli-state" class="hint"></p>
+        <p class="hint">Nog een abonnement van dezelfde aanbieder krijgt een eigen map. Log daarna zelf in met het getoonde commando. De app leest die login niet uit.</p>
+        <div class="row">
+          <select id="sub-provider">
+            <option value="claude">Claude</option>
+            <option value="codex">ChatGPT</option>
+            <option value="gemini">Gemini CLI</option>
+            <option value="cursor">Cursor</option>
+            <option value="grok">Grok</option>
+          </select>
+          <input id="sub-label" placeholder="Naam, bijvoorbeeld werk">
+        </div>
+        <button id="sub-add" class="ghost" type="button">Abonnement toevoegen</button>
+        <ul id="sub-list" class="plain"></ul>
+      </section>
+      <section>
+        <h3>Koppelingen</h3>
+        <p class="hint">MCP, SSH, terminal en de officiële programma's van Claude, ChatGPT en Cursor. Login doe je zelf. Er worden geen sleutels getoond.</p>
+        <button id="koppelingen-refresh" class="ghost" type="button">Koppelingen controleren</button>
+        <pre id="koppelingen-state" class="output"></pre>
+        <div class="row">
+          <select id="mcp-server"></select>
+          <button id="mcp-tools" class="ghost" type="button">MCP-tools tonen</button>
+        </div>
+        <div class="row">
+          <select id="ssh-host"></select>
+          <input id="ssh-cmd" placeholder="SSH-commando, bijvoorbeeld hostname">
+          <button id="ssh-run" class="ghost" type="button">SSH uitvoeren</button>
+        </div>
+        <pre id="koppelingen-out" class="output"></pre>
+        <div class="row">
+          <input id="chrome-tab" placeholder="Chrome-tab, bijvoorbeeld servicehub of clima">
+          <button id="chrome-lijst" class="ghost" type="button">Chrome-tabbladen</button>
+          <button id="chrome-lees" class="ghost" type="button">Tab lezen</button>
+        </div>
+        <p class="hint">DirectAdmin, Sitebeheer, VIT Kluis, VIT Remote Manager en de andere VIT-systemen. Sitebeheer is de beheer-app. Bestaande geheimen blijven in hun bestanden. Ontbreekt een bestand, dan blijft dat systeem losgekoppeld.</p>
+        <button id="systemen-refresh" class="ghost" type="button">VIT-systemen controleren</button>
+        <pre id="systemen-state" class="output"></pre>
+        <div class="row">
+          <select id="systeem-id"></select>
+          <input id="systeem-zoek" placeholder="Zoeken, bijvoorbeeld een kluisnaam">
+          <button id="systeem-zoek-run" class="ghost" type="button">Zoeken</button>
+          <button id="systeem-lijst-run" class="ghost" type="button">Lijst</button>
+        </div>
+        <div class="row">
+          <input id="systeem-actie" placeholder="Actie, bijvoorbeeld start">
+          <label><input id="systeem-ja" type="checkbox"> Ja, voer uit</label>
+          <button id="systeem-werk-run" class="ghost" type="button">Werk uitvoeren</button>
+        </div>
+        <pre id="systemen-out" class="output"></pre>
+      </section>
+      <section>
+        <h3>ServiceHub</h3>
+        <p class="hint">ServiceHub blijft de bron voor mail, WhatsApp en gesprekken. Deze app maakt geen tweede inbox. Een MCP-token of de bestaande Mac-toegang tot ServiceHub blijft in een bestand, niet in dit scherm.</p>
+        <label>ServiceHub-adres <input id="servicehub-url" placeholder="https://servicehub.vitwerkplek.nl"></label>
+        <label>Tokenbestand <input id="servicehub-token-file" placeholder="/Users/jij/.config/lokaal-auto/servicehub.token"></label>
+        <label>Medewerker <input id="servicehub-employee" placeholder="mike@veenstrait.nl"></label>
+        <label>Standaard antwoorden als
+          <select id="servicehub-default-persona">
+            <option value="saskia">Saskia</option>
+            <option value="richard">Richard</option>
+            <option value="rick">Rick</option>
+          </select>
+        </label>
+        <label class="check"><input id="servicehub-auto-send" type="checkbox"> Automatisch versturen als Saskia, Richard of Rick</label>
+        <p class="hint">Laat dit uit. Aan betekent later versturen zonder ja. Nu blijft de klanttekst eerst, en gaat er niets weg zonder ja.</p>
+        <p id="servicehub-state" class="hint"></p>
+      </section>
+      <section>
+        <h3>Privacy</h3>
+        <p class="hint">Het privacyfilter staat altijd aan. Namen, telefoonnummers en andere klantgegevens gaan versleuteld naar de AI. In het antwoord worden ze weer teruggezet.</p>
+      </section>
+      <section>
+        <h3>Telefoon</h3>
+        <label>Pincode <input id="lan-pin" inputmode="numeric" placeholder="Minstens 4 cijfers"></label>
+        <label class="check"><input id="lan-on" type="checkbox"> Bereikbaar voor mijn telefoon</label>
+        <p id="lan-urls" class="hint"></p>
+      </section>
+      <section>
+        <h3>Snelheid</h3>
+        <label class="check"><input id="review-on" type="checkbox" checked> Lastige antwoorden laten nakijken</label>
+      </section>
+      <section>
+        <h3>Logboek</h3>
+        <pre id="audit-log" class="output"></pre>
+      </section>
+      <button id="save-settings" class="primary" type="button">Opslaan</button>
+      <p id="settings-msg" class="hint"></p>
+    </div>
+  </dialog>
+
+  <script src="/static/help.js"></script>
+  <script src="/static/app.js?v=venster3"></script>
+</body>
+</html>

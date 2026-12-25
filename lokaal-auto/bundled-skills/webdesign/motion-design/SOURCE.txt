@@ -1,0 +1,4 @@
+Bron: https://github.com/LottieFiles/motion-design-skill
+Pad: skills/motion-design/SKILL.md
+Sterren bij opname: 4992
+Licentie: MIT

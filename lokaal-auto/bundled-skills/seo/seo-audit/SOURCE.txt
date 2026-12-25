@@ -1,0 +1,4 @@
+Bron: https://github.com/AgriciDaniel/claude-seo
+Pad: skills/seo-audit/SKILL.md
+Sterren bij opname: 36771
+Licentie: MIT
