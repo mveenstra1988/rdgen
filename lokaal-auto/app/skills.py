@@ -335,7 +335,7 @@ def _score(text: str, item: dict[str, Any]) -> int:
     score = sum(1 for word in words if word in hay)
     if item.get("name", "").lower() in (text or "").lower():
         score += 3
-    if item.get("always"):
+    if item.get("always") and score:
         score += 1
     category = str(item.get("category") or "").lower()
     aliases = {
