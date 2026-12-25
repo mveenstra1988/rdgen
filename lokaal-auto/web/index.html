@@ -458,7 +458,11 @@
         </details>
         <details class="fold">
           <summary>Terminal</summary>
-          <p class="hint">Commando's en preview blijven hier staan.</p>
+          <p class="hint">Commando's blijven in de werkmap. Geen sudo.</p>
+          <div class="row">
+            <input id="bouw-terminal-cmd" placeholder="Commando, bijvoorbeeld pwd">
+            <button id="bouw-terminal-run" class="ghost" type="button">Uitvoeren</button>
+          </div>
           <pre id="bouw-terminal" class="output"></pre>
         </details>
         <details class="fold">
@@ -643,6 +647,31 @@
         </div>
         <button id="sub-add" class="ghost" type="button">Abonnement toevoegen</button>
         <ul id="sub-list" class="plain"></ul>
+      </section>
+      <section>
+        <h3>Koppelingen</h3>
+        <p class="hint">MCP, SSH, terminal en de officiële programma's van Claude, ChatGPT en Cursor. Login doe je zelf. Er worden geen sleutels getoond.</p>
+        <button id="koppelingen-refresh" class="ghost" type="button">Koppelingen controleren</button>
+        <pre id="koppelingen-state" class="output"></pre>
+        <div class="row">
+          <select id="mcp-server"></select>
+          <button id="mcp-tools" class="ghost" type="button">MCP-tools tonen</button>
+        </div>
+        <div class="row">
+          <select id="ssh-host"></select>
+          <input id="ssh-cmd" placeholder="SSH-commando, bijvoorbeeld hostname">
+          <button id="ssh-run" class="ghost" type="button">SSH uitvoeren</button>
+        </div>
+        <pre id="koppelingen-out" class="output"></pre>
+        <p class="hint">DirectAdmin, VIT Kluis, VIT Remote Manager en de andere VIT-systemen. Bestaande geheimen blijven in hun bestanden. Ontbreekt een bestand, dan blijft dat systeem losgekoppeld.</p>
+        <button id="systemen-refresh" class="ghost" type="button">VIT-systemen controleren</button>
+        <pre id="systemen-state" class="output"></pre>
+        <div class="row">
+          <select id="systeem-id"></select>
+          <input id="systeem-zoek" placeholder="Zoeken, bijvoorbeeld een kluisnaam">
+          <button id="systeem-zoek-run" class="ghost" type="button">Zoeken</button>
+        </div>
+        <pre id="systemen-out" class="output"></pre>
       </section>
       <section>
         <h3>ServiceHub</h3>

@@ -1192,6 +1192,128 @@ async def split_answer(body: SplitIn):
     return split_customer(body.text)
 
 
+class TerminalIn(BaseModel):
+    command: str = Field(min_length=1)
+
+
+class McpToolsIn(BaseModel):
+    server: str = Field(min_length=1)
+
+
+class McpCallIn(BaseModel):
+    server: str = Field(min_length=1)
+    tool: str = Field(min_length=1)
+    arguments: dict[str, Any] = {}
+
+
+class SshIn(BaseModel):
+    host: str = Field(min_length=1)
+    command: str = Field(min_length=1)
+
+
+@app.get("/api/koppelingen")
+async def koppelingen_status():
+    from app import koppelingen
+
+    workspace = (settings_mod.load().get("workspace") or "").strip()
+    return koppelingen.inventory(workspace)
+
+
+@app.post("/api/terminal")
+async def terminal_run(body: TerminalIn):
+    from app import koppelingen
+
+    workspace = (settings_mod.load().get("workspace") or "").strip()
+    try:
+        return koppelingen.run_terminal(body.command, workspace)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/mcp/tools")
+async def mcp_tools(body: McpToolsIn):
+    from app import koppelingen
+
+    workspace = (settings_mod.load().get("workspace") or "").strip()
+    try:
+        return koppelingen.mcp_tools(body.server, workspace)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/mcp/call")
+async def mcp_call(body: McpCallIn):
+    from app import koppelingen
+
+    workspace = (settings_mod.load().get("workspace") or "").strip()
+    try:
+        return koppelingen.mcp_call(body.server, body.tool, body.arguments, workspace)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/ssh")
+async def ssh_run(body: SshIn):
+    from app import koppelingen
+
+    try:
+        return koppelingen.ssh_run(body.host, body.command)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class SystemStatusIn(BaseModel):
+    systeem: str = ""
+
+
+class SystemSearchIn(BaseModel):
+    systeem: str = Field(min_length=1)
+    query: str = ""
+
+
+class SystemWorkIn(BaseModel):
+    systeem: str = Field(min_length=1)
+    actie: str = "status"
+    query: str = ""
+
+
+@app.get("/api/systemen")
+async def systemen_list():
+    from app import vit_systemen
+
+    return {"ok": True, "systems": vit_systemen.catalog()}
+
+
+@app.post("/api/systemen/status")
+async def systemen_status(body: SystemStatusIn):
+    from app import vit_systemen
+
+    try:
+        return vit_systemen.status(body.systeem)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/systemen/zoek")
+async def systemen_zoek(body: SystemSearchIn):
+    from app import vit_systemen
+
+    try:
+        return vit_systemen.search(body.systeem, body.query)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/systemen/werk")
+async def systemen_werk(body: SystemWorkIn):
+    from app import vit_systemen
+
+    try:
+        return vit_systemen.work(body.systeem, body.actie, body.query)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 class ServiceHubSearchIn(BaseModel):
     term: str = Field(min_length=1)
 

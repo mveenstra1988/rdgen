@@ -37,7 +37,10 @@ HELP = """Commando's in deze chat:
 /context toont hoe vol dit gesprek is
 /diff toont wijzigingen in de werkmap
 /doctor controleert de gekoppelde programma's
-/mcp toont de MCP-lijst van het Claude-programma, als die er is
+/mcp toont de MCP-servers van Claude, ChatGPT en Cursor
+/ssh toont de SSH-hosts uit ~/.ssh/config
+/koppelingen toont CLI, MCP, SSH en terminal
+/systemen toont DirectAdmin, VIT Kluis, VIT Remote Manager en de andere VIT-systemen
 /skills toont de skills die aan staan
 /style gewoon, kort, uitleg, formeel of eigen
 /project naam koppelt dit gesprek aan een project
@@ -215,6 +218,12 @@ def run(chat: dict[str, Any], name: str, arg: str, *, customer: bool = False) ->
         return {"reply": _doctor()}
     if name == "mcp":
         return {"reply": _mcp()}
+    if name == "ssh":
+        return {"reply": _ssh()}
+    if name == "koppelingen":
+        return {"reply": _koppelingen()}
+    if name == "systemen":
+        return {"reply": _systemen()}
     if name == "skills":
         return {"reply": _skills()}
     if name == "style":
@@ -504,25 +513,78 @@ def _doctor() -> str:
     lines.append("Werkmap: " + (str(root) if root else "niet gekozen"))
     if root:
         lines.append("CLAUDE.md: " + ("aanwezig" if (root / "CLAUDE.md").is_file() else "ontbreekt, /init maakt er een"))
+    from app.koppelingen import inventory
+
+    data = inventory(str(root) if root else "")
+    lines.append("MCP-servers: " + str(len(data.get("mcp") or [])))
+    lines.append("SSH-hosts: " + str(len(data.get("ssh_hosts") or [])))
+    lines.append("Terminal: beschikbaar in de werkmap")
+    systems = data.get("systems") or []
+    lines.append("VIT-systemen: " + str(len(systems)))
+    missing_systems = [item["name"] for item in systems if item.get("missing")]
+    if missing_systems:
+        lines.append("Losgekoppeld: " + ", ".join(missing_systems))
+    if data.get("needs_login"):
+        lines.append("Nog inloggen: " + ", ".join(data["needs_login"]))
     lines.append("Login doe je zelf met het officiële programma. Deze controle leest geen wachtwoord en geen token.")
     return "\n".join(lines)
 
 
 def _mcp() -> str:
+    from app.koppelingen import mcp_servers
+
+    root = _workspace()
+    items = mcp_servers(str(root) if root else "")
+    if not items:
+        return "Er zijn geen MCP-servers gevonden in Claude, ChatGPT of Cursor."
+    lines = [f"{item['source']}: {item['name']} ({item['kind']})" for item in items]
     binary = shutil.which("claude")
-    if not binary:
-        return "Het Claude-programma is niet gevonden. MCP-servers van Claude blijven in dat programma."
-    try:
-        proc = subprocess.run(
-            [binary, "mcp", "list"],
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
-    except Exception as exc:
-        return f"De MCP-lijst kon niet worden gelezen: {exc}"
-    text = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
-    return text[:4000] or "Het Claude-programma gaf geen MCP-lijst terug."
+    if binary:
+        try:
+            proc = subprocess.run([binary, "mcp", "list"], capture_output=True, text=True, timeout=20)
+            extra = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+            if extra:
+                lines.append("")
+                lines.append(extra[:2000])
+        except Exception:
+            pass
+    return "\n".join(lines)[:4000]
+
+
+def _ssh() -> str:
+    from app.koppelingen import ssh_hosts
+
+    hosts = ssh_hosts()
+    if not hosts:
+        return "Er staan geen SSH-hosts in ~/.ssh/config."
+    return "SSH-hosts:\n" + "\n".join(hosts)
+
+
+def _koppelingen() -> str:
+    from app.koppelingen import inventory
+
+    root = _workspace()
+    data = inventory(str(root) if root else "")
+    lines = [data.get("detail") or ""]
+    for item in data.get("cli") or []:
+        lines.append(f"{item['name']}: {item['detail']}")
+    lines.append("MCP: " + ", ".join(item["name"] for item in data.get("mcp") or []) or "geen")
+    lines.append("SSH: " + ", ".join((data.get("ssh_hosts") or [])[:20]) or "geen")
+    lines.append("Terminal: aan")
+    systems = data.get("systems") or []
+    if systems:
+        ready = [item["name"] for item in systems if item.get("ready")]
+        missing = [item["name"] + " (" + ", ".join(item.get("missing") or []) + ")" for item in systems if item.get("missing")]
+        lines.append("VIT-systemen klaar: " + (", ".join(ready) or "geen"))
+        if missing:
+            lines.append("Losgekoppeld: " + "; ".join(missing))
+    return "\n".join(lines)
+
+
+def _systemen() -> str:
+    from app.vit_systemen import summary
+
+    return summary()
 
 
 def _skills() -> str:

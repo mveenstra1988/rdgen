@@ -1664,7 +1664,7 @@ document.getElementById("artifact-save").addEventListener("click", () => {
   URL.revokeObjectURL(link.href);
 });
 
-const SLASH = ["/help", "/clear", "/compact", "/plan", "/init", "/memory", "/aanpassen", "/model", "/permissions", "/resume", "/rename", "/export", "/status", "/context", "/diff", "/doctor", "/mcp", "/skills", "/style", "/project", "/research", "/effort", "/branch", "/rewind", "/btw", "/agents", "/fork", "/copy", "/archive", "/delete", "/mention", "/cd", "/pwd", "/goal", "/recap", "/memories", "/approve", "/usage"];
+const SLASH = ["/help", "/clear", "/compact", "/plan", "/init", "/memory", "/aanpassen", "/model", "/permissions", "/resume", "/rename", "/export", "/status", "/context", "/diff", "/doctor", "/mcp", "/ssh", "/koppelingen", "/systemen", "/skills", "/style", "/project", "/research", "/effort", "/branch", "/rewind", "/btw", "/agents", "/fork", "/copy", "/archive", "/delete", "/mention", "/cd", "/pwd", "/goal", "/recap", "/memories", "/approve", "/usage"];
 
 function showSlash() {
   const menu = document.getElementById("slash-menu");
@@ -2383,6 +2383,121 @@ document.getElementById("tour-next").addEventListener("click", () => {
   if (tourAt >= TOUR.length) endTour();
   else showTour();
 });
+
+document.getElementById("bouw-terminal-run").addEventListener("click", async () => {
+  const cmd = document.getElementById("bouw-terminal-cmd").value;
+  try {
+    const data = await api("/api/terminal", { method: "POST", body: JSON.stringify({ command: cmd }) });
+    document.getElementById("bouw-terminal").textContent = data.text || "";
+  } catch (e) {
+    document.getElementById("bouw-terminal").textContent = e.message;
+  }
+});
+
+async function loadKoppelingen() {
+  const box = document.getElementById("koppelingen-state");
+  try {
+    const data = await api("/api/koppelingen");
+    const lines = [];
+    (data.cli || []).forEach((item) => lines.push(item.name + ": " + item.detail));
+    lines.push("MCP: " + ((data.mcp || []).map((item) => item.name).join(", ") || "geen"));
+    lines.push("SSH: " + ((data.ssh_hosts || []).slice(0, 12).join(", ") || "geen"));
+    if ((data.needs_login || []).length) lines.push("Nog inloggen: " + data.needs_login.join(", "));
+    (data.systems || []).forEach((item) => {
+      lines.push(item.name + ": " + (item.ready ? "klaar" : "los") + (item.missing && item.missing.length ? " (" + item.missing.join(", ") + ")" : ""));
+    });
+    box.textContent = lines.join("\n");
+    const systeem = document.getElementById("systeem-id");
+    if (systeem) {
+      systeem.innerHTML = "";
+      (data.systems || []).forEach((item) => {
+        const opt = document.createElement("option");
+        opt.value = item.id;
+        opt.textContent = item.name;
+        systeem.appendChild(opt);
+      });
+    }
+    const mcp = document.getElementById("mcp-server");
+    mcp.innerHTML = "";
+    (data.mcp || []).forEach((item) => {
+      const opt = document.createElement("option");
+      opt.value = item.name;
+      opt.textContent = item.source + ": " + item.name;
+      mcp.appendChild(opt);
+    });
+    const ssh = document.getElementById("ssh-host");
+    ssh.innerHTML = "";
+    (data.ssh_hosts || []).forEach((host) => {
+      const opt = document.createElement("option");
+      opt.value = host;
+      opt.textContent = host;
+      ssh.appendChild(opt);
+    });
+  } catch (e) {
+    box.textContent = e.message;
+  }
+}
+
+document.getElementById("koppelingen-refresh").addEventListener("click", loadKoppelingen);
+document.getElementById("open-settings").addEventListener("click", loadKoppelingen);
+document.getElementById("mcp-tools").addEventListener("click", async () => {
+  const out = document.getElementById("koppelingen-out");
+  try {
+    const data = await api("/api/mcp/tools", {
+      method: "POST",
+      body: JSON.stringify({ server: document.getElementById("mcp-server").value }),
+    });
+    out.textContent = (data.tools || []).map((item) => item.name).join("\n") || "Geen tools.";
+  } catch (e) {
+    out.textContent = e.message;
+  }
+});
+document.getElementById("ssh-run").addEventListener("click", async () => {
+  const out = document.getElementById("koppelingen-out");
+  try {
+    const data = await api("/api/ssh", {
+      method: "POST",
+      body: JSON.stringify({
+        host: document.getElementById("ssh-host").value,
+        command: document.getElementById("ssh-cmd").value,
+      }),
+    });
+    out.textContent = data.text || "";
+  } catch (e) {
+    out.textContent = e.message;
+  }
+});
+async function loadSystemen() {
+  const box = document.getElementById("systemen-state");
+  if (!box) return;
+  try {
+    const data = await api("/api/systemen/status", { method: "POST", body: JSON.stringify({ systeem: "" }) });
+    box.textContent = (data.systems || []).map((item) => item.name + ": " + (item.detail || "")).join("\n");
+  } catch (e) {
+    box.textContent = e.message;
+  }
+}
+const systemenRefresh = document.getElementById("systemen-refresh");
+if (systemenRefresh) systemenRefresh.addEventListener("click", loadSystemen);
+const systeemZoek = document.getElementById("systeem-zoek-run");
+if (systeemZoek) {
+  systeemZoek.addEventListener("click", async () => {
+    const out = document.getElementById("systemen-out");
+    try {
+      const data = await api("/api/systemen/zoek", {
+        method: "POST",
+        body: JSON.stringify({
+          systeem: document.getElementById("systeem-id").value,
+          query: document.getElementById("systeem-zoek").value,
+        }),
+      });
+      const items = data.items || [];
+      out.textContent = items.map((item) => (typeof item === "string" ? item : (item.name || item.id || JSON.stringify(item)))).join("\n") || "Niets gevonden.";
+    } catch (e) {
+      out.textContent = e.message;
+    }
+  });
+}
 
 rememberPanels();
 showTour();

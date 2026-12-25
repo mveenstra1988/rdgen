@@ -475,7 +475,7 @@ async def answer_turn(
                         output = str(exc)
                     results.append(f"{name}: {str(output)[:3000]}")
                     continue
-                if not workspace and name not in {"web_search", "remember"}:
+                if not workspace and name not in {"web_search", "remember", "mcp_list", "mcp_tools", "mcp_call", "ssh", "vit_lijst", "vit_status", "vit_zoek", "vit_werk"}:
                     results.append(f"{name}: Kies eerst een werkmap.")
                     continue
                 blocked = _scope_block(name, payload, user_asked, root, scope_files)

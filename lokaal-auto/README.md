@@ -28,6 +28,8 @@ De eerste keer heeft de app de lokale modelruntime van LM Studio nodig. Daarna d
 - Meerdere abonnementen van Claude, ChatGPT, Cursor of de Gemini CLI. Elk extra abonnement krijgt een eigen map. Jij logt zelf in met het getoonde commando. Antigravity houdt één login per computer. Bij een limiet neemt het volgende abonnement het over.
 - Een privacyfilter dat altijd aan staat. Namen, telefoonnummers, e-mail, BSN, IBAN en adres gaan versleuteld naar de AI. In het antwoord worden ze weer teruggezet. De AI zelf blijft gewoon bruikbaar.
 - ServiceHub, als bron voor mail, WhatsApp en gesprekken. De app haalt het bericht uit ServiceHub, zonder plakken. Een antwoord wordt klaargezet als Saskia, Richard of Rick. Eerst zie je de klanttekst. Versturen kan pas na ja. Automatisch versturen staat standaard uit.
+- MCP, SSH, terminal en bestanden, dezelfde soort koppelingen als Claude, ChatGPT en Cursor. MCP komt uit de bestaande instellingen van die programma's. SSH alleen naar hosts in `~/.ssh/config`. Login doe je zelf.
+- DirectAdmin, VIT Kluis, VIT Remote Manager en de andere VIT-systemen op deze Mac. De app kent de adressen en gebruikt bestaande geheimen. Ontbreekt een bestand, dan blijft dat systeem los. Wachtwoorden worden niet getoond en niet gewijzigd.
 
 Een login in de browser is niet genoeg. Voor een abonnement gebruikt deze tool het officiële programma op je computer: `claude`, `codex`, `agent` of `agy`. Er worden geen sleutels gevraagd en geen cookies of verborgen tokens uitgelezen.
 

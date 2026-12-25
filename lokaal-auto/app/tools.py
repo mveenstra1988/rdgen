@@ -19,9 +19,19 @@ TOOL search {"query":"zoekterm"}
 TOOL web_search {"query":"zoekterm"}
 TOOL write_file {"path":"nieuw.txt","content":"tekst"}
 TOOL run {"command":"pytest -q"}
+TOOL terminal {"command":"pwd"}
+TOOL mcp_list {}
+TOOL mcp_tools {"server":"lokaal-model"}
+TOOL mcp_call {"server":"lokaal-model","tool":"naam","arguments":{}}
+TOOL ssh {"host":"pve","command":"hostname"}
+TOOL vit_lijst {}
+TOOL vit_status {"systeem":"directadmin"}
+TOOL vit_zoek {"systeem":"kluis","query":"zoekterm"}
+TOOL vit_werk {"systeem":"remote","actie":"lijst","query":""}
 TOOL remember {"text":"wat onthouden moet worden"}
 Na de tooluitslag ga je verder. Als je klaar bent, antwoord je zonder TOOL-regel.
-Blijf binnen de werkmap. Gebruik geen sudo.
+Blijf binnen de werkmap. Gebruik geen sudo. MCP, SSH en terminal gebruiken de bestaande koppelingen op deze Mac.
+VIT-systemen: DirectAdmin, VIT Kluis, VIT Remote Manager en de andere bekende systemen. Toon nooit een wachtwoord. Wijzig nooit een wachtwoord.
 """.strip()
 
 
@@ -92,7 +102,7 @@ def run_tool(root: Path, name: str, payload: dict[str, Any]) -> str:
         return web_search(str(payload.get("query") or ""))
     if name == "remember":
         return remember(str(payload.get("text") or ""), customer=bool(payload.get("customer")))
-    if name == "run":
+    if name in {"run", "terminal"}:
         command = str(payload.get("command") or "").strip()
         if not command or command.startswith("sudo") or " sudo " in command:
             return "Dit commando mag niet."
@@ -109,6 +119,54 @@ def run_tool(root: Path, name: str, payload: dict[str, Any]) -> str:
 
         note(f"$ {command}\nexit {proc.returncode}")
         return f"exit {proc.returncode}\n{out[:8000]}"
+    if name in {"vit_lijst", "vit_status", "vit_zoek", "vit_werk"}:
+        from app import vit_systemen
+
+        try:
+            if name == "vit_lijst":
+                return vit_systemen.summary()
+            if name == "vit_status":
+                data = vit_systemen.status(str(payload.get("systeem") or payload.get("system") or ""))
+                return json.dumps(data, ensure_ascii=False)[:8000]
+            if name == "vit_zoek":
+                data = vit_systemen.search(
+                    str(payload.get("systeem") or payload.get("system") or ""),
+                    str(payload.get("query") or ""),
+                )
+                return json.dumps(data, ensure_ascii=False)[:8000]
+            data = vit_systemen.work(
+                str(payload.get("systeem") or payload.get("system") or ""),
+                str(payload.get("actie") or payload.get("action") or "status"),
+                str(payload.get("query") or ""),
+            )
+            return json.dumps(data, ensure_ascii=False)[:8000]
+        except RuntimeError as exc:
+            return str(exc)
+    if name in {"mcp_list", "mcp_tools", "mcp_call", "ssh"}:
+        from app import koppelingen, settings as settings_mod
+
+        workspace = str(settings_mod.load().get("workspace") or root)
+        try:
+            if name == "mcp_list":
+                items = koppelingen.mcp_servers(workspace)
+                return "\n".join(f"{item['source']}: {item['name']}" for item in items) or "Geen MCP-servers."
+            if name == "mcp_tools":
+                data = koppelingen.mcp_tools(str(payload.get("server") or ""), workspace)
+                names = [str(item.get("name") or "") for item in data.get("tools") or []]
+                return "\n".join(names) or "Geen tools."
+            if name == "mcp_call":
+                args = payload.get("arguments") if isinstance(payload.get("arguments"), dict) else {}
+                data = koppelingen.mcp_call(
+                    str(payload.get("server") or ""),
+                    str(payload.get("tool") or ""),
+                    args,
+                    workspace,
+                )
+                return str(data.get("text") or "")
+            data = koppelingen.ssh_run(str(payload.get("host") or ""), str(payload.get("command") or ""))
+            return f"exit {data.get('exit')}\n{data.get('text') or ''}"
+        except RuntimeError as exc:
+            return str(exc)
     return f"Onbekende tool: {name}"
 
 
