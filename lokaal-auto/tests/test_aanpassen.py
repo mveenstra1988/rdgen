@@ -28,7 +28,7 @@ def test_note_changes_later_chats_but_not_from_customer_work(tmp_path, monkeypat
     assert res.status_code == 200
     assert "Ik pas me hierop aan" in res.text
     saved = (tmp_path / "aanpassingen.md").read_text(encoding="utf-8")
-    assert "Voortaan leg je elke knop kort uit." in saved
+    assert "Werkregel: Voortaan leg je elke knop kort uit." in saved
 
     hidden = client.post("/api/chats", json={"incognito": True}).json()
     client.post(
@@ -49,7 +49,7 @@ def test_note_changes_later_chats_but_not_from_customer_work(tmp_path, monkeypat
     from app.engine import _history
 
     system = _history(store.get_chat(later["id"]), "", "hallo")[0]["content"]
-    assert "Voortaan leg je elke knop kort uit." in system
+    assert "Werkregel: Voortaan leg je elke knop kort uit." in system
 
     plain = client.post("/api/chats", json={}).json()
     client.post(

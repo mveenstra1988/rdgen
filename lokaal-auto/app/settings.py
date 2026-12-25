@@ -15,7 +15,7 @@ PROVIDERS = ("openai", "anthropic", "cursor", "gemini", "openai_compat")
 def _default() -> dict[str, Any]:
     return {
         "lmstudio_url": "http://127.0.0.1:1234/v1",
-        "quality_review": False,
+        "quality_review": True,
         "lan_enabled": False,
         "pin_salt": "",
         "pin_hash": "",

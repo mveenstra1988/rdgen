@@ -75,14 +75,27 @@ def prompt_block() -> str:
     return "Aanpassingen van de gebruiker. Volg deze voortaan:\n" + body[-4000:]
 
 
+def as_rule(message: str) -> str:
+    clean = " ".join((message or "").split())
+    low = clean.lower()
+    if "ik mis" in low:
+        rest = clean[low.index("ik mis") + 6 :].strip(" .")
+        return "Werkregel: dit moet er zijn: " + rest
+    if low.startswith("voortaan") or low.startswith("vanaf nu"):
+        return "Werkregel: " + clean
+    if any(marker in low for marker in ("dit klopt niet", "zo moet het niet", "pas dit aan", "verander dit", "dit ontbreekt", "dat ontbreekt", "er ontbreekt")):
+        return "Werkregel: pas dit aan: " + clean
+    return "Werkregel: " + clean
+
+
 def remember(message: str, *, customer: bool = False, incognito: bool = False) -> str:
     if customer or incognito:
         return "Klantwerk en een gesprek zonder geschiedenis passen de tool niet aan."
     from app.privacy import prepare
 
     cleaned, report = prepare([{"role": "user", "content": message}])
-    line = " ".join((cleaned[0].get("content") or "").split())[:500]
-    if not line:
+    line = as_rule(cleaned[0].get("content") or "")[:500]
+    if line == "Werkregel:":
         return "Niets om aan te passen."
     previous = text().strip()
     entry = "- " + line

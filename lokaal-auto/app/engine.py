@@ -413,6 +413,8 @@ async def answer_turn(
     cfg = settings_mod.load()
     if cfg.get("quality_review") and decision.get("intent") in {"code", "research", "design"}:
         reviewer = next((m for m in chain if m.get("id") != used.get("id") and not m.get("local")), None)
+        if reviewer is None:
+            reviewer = used
         if reviewer:
             yield step(f"Nakijken met {reviewer.get('label')}.")
             prompt = (
@@ -425,6 +427,8 @@ async def answer_turn(
                 prompt = scrambler.scramble(prompt)
             try:
                 reviewed = restore(await _collect(reviewer, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]), scrambler)
+                if reviewed and "Als het concept klopt" in reviewed:
+                    reviewed = ""
                 if reviewed and reviewed != draft:
                     draft = reviewed
                     review_note = f"Nagekeken door {reviewer.get('label')}."

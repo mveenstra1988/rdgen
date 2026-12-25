@@ -1421,6 +1421,13 @@ document.getElementById("project-lead").addEventListener("click", async () => {
   await refreshChats();
 });
 
+document.getElementById("project-stop").addEventListener("click", async () => {
+  if (!state.projectId) return;
+  await api(`/api/projects/${state.projectId}/lead/stop`, { method: "POST", body: "{}" });
+  const out = document.getElementById("project-lead-out");
+  out.textContent = (out.textContent ? out.textContent + "\n" : "") + "Stop gevraagd. De leider stopt bij de volgende stap.";
+});
+
 document.getElementById("project-file").addEventListener("change", async (event) => {
   const file = event.target.files && event.target.files[0];
   if (!file || !state.projectId) return;

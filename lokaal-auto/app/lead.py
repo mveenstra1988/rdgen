@@ -10,6 +10,19 @@ from app import engine, projects, shared, store
 
 ORDER_RE = re.compile(r"^OPDRACHT\s+([^:]{1,40}):\s*(.+)$", re.M)
 MAX_ROUNDS = 6
+_STOP: set[str] = set()
+
+
+def request_stop(project_id: str) -> None:
+    _STOP.add(project_id)
+
+
+def clear_stop(project_id: str) -> None:
+    _STOP.discard(project_id)
+
+
+def stopped(project_id: str) -> bool:
+    return project_id in _STOP
 
 
 def _orders(text: str, *, fallback: bool = True) -> list[tuple[str, str]]:
@@ -79,6 +92,7 @@ async def run_project(project_id: str, goal: str, *, allow_changes: bool = False
     leader = store.create_chat(project_id=project_id, title="Leider " + project_name)
     leader["role"] = "leider"
     store.save_chat(leader)
+    clear_stop(project_id)
     project = projects.save_project({**project, "leader_chat_id": leader["id"], "goal": goal, "status": "bezig"})
     yield {"type": "step", "text": "De leider start het project."}
     brief = (
@@ -96,6 +110,11 @@ async def run_project(project_id: str, goal: str, *, allow_changes: bool = False
         _note(leader["id"], f"Opdracht aan {name}: {task}")
     open_work = goal
     for round_no in range(1, MAX_ROUNDS + 1):
+        if stopped(project_id):
+            projects.save_project({**projects.get_project(project_id), "status": "gestopt"})
+            clear_stop(project_id)
+            yield {"type": "done", "text": "De leider is gestopt.", "chat_id": leader["id"], "status": "gestopt"}
+            return
         yield {"type": "step", "text": f"Ronde {round_no}."}
         if round_no > 1:
             fresh = _orders(open_work, fallback=False)
@@ -110,6 +129,11 @@ async def run_project(project_id: str, goal: str, *, allow_changes: bool = False
                 ]
         reports = []
         for name, task in orders:
+            if stopped(project_id):
+                projects.save_project({**projects.get_project(project_id), "status": "gestopt"})
+                clear_stop(project_id)
+                yield {"type": "done", "text": "De leider is gestopt.", "chat_id": leader["id"], "status": "gestopt"}
+                return
             sub_id = _sub(project_id, leader["id"], project_name, name, team)
             yield {"type": "step", "text": f"{name} krijgt de opdracht van de leider."}
             result = await _ask(

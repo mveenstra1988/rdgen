@@ -746,6 +746,16 @@ async def lead_project(project_id: str, body: LeadIn):
     return StreamingResponse(events(), media_type="text/event-stream")
 
 
+@app.post("/api/projects/{project_id}/lead/stop")
+async def stop_lead(project_id: str):
+    from app import lead
+
+    if not projects.get_project(project_id):
+        raise HTTPException(404, "Project niet gevonden.")
+    lead.request_stop(project_id)
+    return {"ok": True, "status": "gestopt"}
+
+
 @app.post("/api/projects")
 async def save_project(body: ProjectIn):
     payload = body.model_dump()

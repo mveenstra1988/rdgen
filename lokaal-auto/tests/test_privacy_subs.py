@@ -26,6 +26,27 @@ def test_privacy_redacts_customer_identifiers():
     assert "0612345678" in restore(text, report["scrambler"])
 
 
+def test_privacy_leaves_chat_titles_alone():
+    cleaned, report = prepare(
+        [{"role": "system", "content": "Stand van dit project:\n- Leider Werk: nog bezig\n- Bouwen · Werk: klaar"}]
+    )
+    assert "Leider Werk" in cleaned[0]["content"]
+    assert "Bouwen · Werk" in cleaned[0]["content"]
+    assert "naam" not in report["redacted"]
+    plain, plain_report = prepare([{"role": "user", "content": "Leg kort uit wat een printer doet."}])
+    assert plain[0]["content"] == "Leg kort uit wat een printer doet."
+    assert plain_report["redacted"] == []
+    shared, shared_report = prepare(
+        [{"role": "system", "content": "OPDRACHT naam: wat die agent moet doen. Zet Wijzigingen toestaan aan."}]
+    )
+    assert "wat die agent" in shared[0]["content"]
+    assert "Wijzigingen toestaan" in shared[0]["content"]
+    assert "naam" not in shared_report["redacted"]
+    skill, skill_report = prepare([{"role": "system", "content": "## Warmtepomp\nWat is een warmtepomp?"}])
+    assert "Warmtepomp" in skill[0]["content"]
+    assert "naam" not in skill_report["redacted"]
+
+
 def test_privacy_scrambles_customer_name_and_restores_it():
     cleaned, report = prepare([{"role": "user", "content": "Het dossier van Pieter de Vries moet je samenvatten."}])
     assert "Pieter de Vries" not in cleaned[0]["content"]

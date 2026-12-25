@@ -75,3 +75,6 @@ def test_project_leader_runs_sub_agents(tmp_path, monkeypatch):
     shared = (tmp_path / "gedeeld.md").read_text(encoding="utf-8")
     assert "KLAAR" in shared
     assert "Je bent de leider van dit project" not in shared
+    stopped = client.post(f"/api/projects/{project['id']}/lead/stop")
+    assert stopped.status_code == 200
+    assert stopped.json()["status"] == "gestopt"

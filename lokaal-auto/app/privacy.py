@@ -21,13 +21,53 @@ CUSTOMER_NAME = re.compile(
     re.I,
 )
 PERSON = re.compile(
-    r"\b[A-ZÀ-Ý][a-zà-ÿ'’-]{1,30}(?:\s+(?:de|van|den|der|het|ter))*\s+[A-ZÀ-Ý][a-zà-ÿ'’-]{1,30}\b"
+    r"\b[A-ZÀ-Ý][a-zà-ÿ'’-]{1,30}(?:[ ]+(?:de|van|den|der|het|ter))*[ ]+[A-ZÀ-Ý][a-zà-ÿ'’-]{1,30}\b"
 )
 BSN = re.compile(r"(?<!\d)\d{9}(?!\d)")
 BIRTH = re.compile(r"\b(?:geboortedatum|geboren op)\s*[:\-]?\s*\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", re.I)
 TOKEN = re.compile(r"\[(naam|email|telefoon|bsn|iban|adres|postcode|geboortedatum|wachtwoord)-\d+\]")
 PASSWORD = re.compile(r"\b(?:wachtwoord|password|passwd)\s*[:=]\s*\S+", re.I)
 SKIP_NAMES = {"lokaal auto", "veenstra it", "lm studio", "google ai"}
+SENTENCE_STARTS = {
+    "zet",
+    "de",
+    "het",
+    "een",
+    "ik",
+    "als",
+    "voor",
+    "na",
+    "dit",
+    "dat",
+    "wat",
+    "hoe",
+    "leg",
+    "maak",
+    "open",
+    "kies",
+    "typ",
+    "laat",
+    "geef",
+    "schrijf",
+}
+ROLE_WORDS = {
+    "leider",
+    "bouwen",
+    "controleren",
+    "nieuwe",
+    "chat",
+    "project",
+    "handleiding",
+    "later",
+    "gesprek",
+    "controle",
+    "aanpassing",
+    "instellingen",
+    "modellen",
+    "skills",
+    "editor",
+    "importeren",
+}
 
 
 def _bsn_ok(value: str) -> bool:
@@ -77,6 +117,8 @@ class Scrambler:
 
         def labeled(match: re.Match[str]) -> str:
             name = match.group(1)
+            if not name[:1].isupper():
+                return match.group(0)
             return match.group(0).replace(name, self.token_for("naam", name))
 
         text = LABELED_NAME.sub(labeled, text)
@@ -88,7 +130,14 @@ class Scrambler:
 
         def person(match: re.Match[str]) -> str:
             name = match.group(0)
-            if name.lower() in SKIP_NAMES or TOKEN.search(name):
+            parts = name.split()
+            lowered = {part.lower() for part in parts}
+            if (
+                name.lower() in SKIP_NAMES
+                or TOKEN.search(name)
+                or lowered & ROLE_WORDS
+                or (parts and parts[0].lower() in SENTENCE_STARTS)
+            ):
                 return name
             return self.token_for("naam", name)
 
