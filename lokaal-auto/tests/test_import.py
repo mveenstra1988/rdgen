@@ -81,19 +81,61 @@ def test_import_reads_all_sources_without_cap(tmp_path, monkeypatch):
     )
     (chat_dir / "stuk.data").write_bytes(b"\x00\x01niet-leesbaar")
 
-    export = {
-        "name": "Exportgesprek",
-        "uuid": "export-1",
+    chatgpt_export = {
+        "title": "ChatGPTexport",
+        "conversation_id": "chat-export-1",
+        "mapping": {
+            "1": {
+                "message": {
+                    "author": {"role": "user"},
+                    "content": {"parts": ["vraag uit chatgpt export"]},
+                    "create_time": 1,
+                }
+            },
+            "2": {
+                "message": {
+                    "author": {"role": "assistant"},
+                    "content": {"parts": ["antwoord uit chatgpt export"]},
+                    "create_time": 2,
+                }
+            },
+        },
+    }
+    claude_export = {
+        "name": "ClaudeExport",
+        "uuid": "claude-export-1",
         "chat_messages": [
-            {"sender": "human", "text": "vraag uit export", "content": [{"content_type": "text", "text": "vraag uit export"}]},
-            {"sender": "assistant", "text": "antwoord uit export", "content": [{"content_type": "text", "text": "antwoord uit export"}]},
+            {"sender": "human", "text": "", "content": [{"type": "text", "text": "vraag uit claude export"}]},
+            {"sender": "assistant", "text": "antwoord uit claude export", "content": [{"type": "text", "text": "antwoord uit claude export"}]},
+            {"sender": "assistant", "text": "", "content": [{"type": "tool_use", "name": "zoek"}]},
         ],
     }
     downloads = home / "Downloads"
     downloads.mkdir()
     zip_path = downloads / "chatgpt.zip"
     with zipfile.ZipFile(zip_path, "w") as zf:
-        zf.writestr("conversations.json", json.dumps([export]))
+        zf.writestr("conversations-000.json", json.dumps([chatgpt_export]))
+        zf.writestr(
+            "group_chats.json",
+            json.dumps({"chats": [{"id": "groep-1", "name": "Groep", "messages": [{"role": "user", "text": "groepsvraag"}]}]}),
+        )
+    claude_zip = downloads / "conversations-000.zip"
+    with zipfile.ZipFile(claude_zip, "w") as zf:
+        zf.writestr("conversations.json", json.dumps([claude_export]))
+    design_zip = downloads / "data-demo.zip"
+    with zipfile.ZipFile(design_zip, "w") as zf:
+        zf.writestr(
+            "design_chats/design-1.json",
+            json.dumps(
+                {
+                    "uuid": "design-1",
+                    "title": "Ontwerp",
+                    "messages": [{"role": "user", "content": {"content": "ontwerpvraag"}}],
+                }
+            ),
+        )
+        zf.writestr("projects/p1.json", json.dumps({"uuid": "p1", "name": "ClaudeProject", "prompt_template": "Doe dit.", "docs": []}))
+        zf.writestr("memories.json", json.dumps([{"conversations_memory": "token=geheimwaarde\nOnthoud de export.", "project_memories": {}}]))
     (downloads / "stuk.zip").write_bytes(b"geen zip")
 
     codex_sessions = home / ".codex" / "sessions"
@@ -178,7 +220,8 @@ def test_import_reads_all_sources_without_cap(tmp_path, monkeypatch):
     monkeypatch.setattr(skills, "HOME", home)
     monkeypatch.setattr(extra_memory, "PERSONAL", home / "geen-persoonlijk-geheugen")
     result = importer.run_import()
-    assert result["counts"]["claude"] >= 4
+    assert result["counts"]["claude"] >= 6
+    assert result["skipped"]["claude"].get("claude_export") >= 2
     long_chat = {
         "role": "user",
         "content": "x" * 9000,
@@ -207,6 +250,23 @@ def test_import_reads_all_sources_without_cap(tmp_path, monkeypatch):
     memory = memory_text()
     assert "geheimwaarde" not in memory
     assert "Bewaar de werkmap" in memory
+    assert "Onthoud de export" in memory
+    origins = store.existing_origins()
+    assert any("conversations-000.zip#claude-export-1" in item for item in origins)
+    assert any("chatgpt.zip#chat-export-1" in item for item in origins)
+    assert any("design:design-1" in item for item in origins)
+    db = sqlite3.connect(tmp_path / "config" / "chats.sqlite")
+    claude_source = db.execute(
+        "SELECT source FROM chats WHERE origin LIKE ?",
+        ("%conversations-000.zip#claude-export-1",),
+    ).fetchone()
+    chatgpt_source = db.execute(
+        "SELECT source FROM chats WHERE origin LIKE ?",
+        ("%chatgpt.zip#chat-export-1",),
+    ).fetchone()
+    db.close()
+    assert claude_source and claude_source[0] == "claude"
+    assert chatgpt_source and chatgpt_source[0] == "chatgpt"
     rules_text = prompt_block("", "toon de regels")
     assert "Codex regel zonder geheim" in rules_text
     assert "Cursor gebruikersregel" in rules_text

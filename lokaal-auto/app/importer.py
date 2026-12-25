@@ -283,6 +283,7 @@ def import_claude_with_stats() -> tuple[list[dict[str, Any]], dict[str, Any]]:
             if session and session in seen_stems:
                 stats["duplicate"] += 1
     found.extend(import_claude_indexeddb(stats))
+    found.extend(import_claude_exports(stats))
     stats["imported"] = len(found)
     return found, stats
 
@@ -291,9 +292,160 @@ def _role_from_sender(value: Any) -> str:
     text = str(value or "").strip().lower()
     if text in {"user", "human"}:
         return "user"
-    if text in {"assistant", "bot"}:
+    if text in {"assistant", "bot", "claude"}:
         return "assistant"
     return ""
+
+
+def _claude_message_text(row: dict[str, Any]) -> str:
+    text = row.get("text")
+    if isinstance(text, str) and text.strip():
+        return text.strip()
+    content = row.get("content")
+    if isinstance(content, str) and content.strip():
+        return content.strip()
+    if isinstance(content, dict):
+        nested = content.get("content") or content.get("text") or ""
+        if isinstance(nested, str) and nested.strip():
+            return nested.strip()
+        return _text(nested)
+    parts: list[str] = []
+    if isinstance(content, list):
+        for block in content:
+            if isinstance(block, str) and block.strip():
+                parts.append(block.strip())
+                continue
+            if not isinstance(block, dict):
+                continue
+            kind = str(block.get("type") or block.get("content_type") or "")
+            if kind == "thinking":
+                piece = str(block.get("thinking") or block.get("text") or "").strip()
+            elif kind == "tool_use":
+                piece = f"[tool_use {block.get('name') or 'tool'}]"
+            elif kind == "tool_result":
+                piece = "[tool_result]"
+            else:
+                piece = _text(block.get("text") or block.get("content") or "")
+            if piece:
+                parts.append(piece)
+    return "\n".join(parts).strip()
+
+
+def _from_claude_conversation(data: Any, origin: str) -> dict[str, Any] | None:
+    if not isinstance(data, dict):
+        return None
+    rows = data.get("chat_messages") or data.get("messages") or []
+    messages: list[dict[str, str]] = []
+    if isinstance(rows, list):
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            role = _role_from_sender(row.get("sender") or row.get("role") or "")
+            content = _claude_message_text(row)
+            if role and content:
+                messages.append({"role": role, "content": content})
+    title = str(data.get("name") or data.get("title") or "Claude")
+    return _chat("claude", title, messages, origin)
+
+
+def _looks_like_claude_export(data: Any) -> bool:
+    if not isinstance(data, list):
+        return False
+    for item in data[:8]:
+        if isinstance(item, dict) and isinstance(item.get("chat_messages"), list):
+            return True
+        if isinstance(item, dict) and isinstance(item.get("mapping"), dict):
+            return False
+    return False
+
+
+def _export_spots() -> list[Path]:
+    return [_home() / "Downloads", _home() / "Desktop", _home() / "Documents"]
+
+
+def _claude_export_files() -> list[Path]:
+    found: list[Path] = []
+    seen: set[str] = set()
+    for folder in _export_spots():
+        if not folder.is_dir():
+            continue
+        for path in list(folder.glob("*.zip")) + list(folder.glob("data-*")) + list(folder.glob("conversations.json")):
+            key = str(path)
+            if key in seen:
+                continue
+            seen.add(key)
+            found.append(path)
+    return found
+
+
+def _zip_claude_payloads(path: Path) -> tuple[list[tuple[str, Any]], str]:
+    try:
+        with zipfile.ZipFile(path) as zf:
+            names = zf.namelist()
+            payloads: list[tuple[str, Any]] = []
+            for name in names:
+                base = Path(name).name.lower()
+                if base == "conversations.json" or (base.startswith("conversations-") and base.endswith(".json")):
+                    payloads.append((name, json.loads(zf.read(name))))
+                elif name.startswith("design_chats/") and name.endswith(".json"):
+                    payloads.append((name, json.loads(zf.read(name))))
+            if not payloads:
+                return [], "no_export"
+            return payloads, ""
+    except Exception:
+        return [], _zip_unreadable_reason(path)
+
+
+def import_claude_exports(stats: dict[str, Any]) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    zip_stems = {path.stem for path in _claude_export_files() if path.suffix.lower() == ".zip"}
+    for path in _claude_export_files():
+        payloads: list[tuple[str, Any]] = []
+        if path.is_dir():
+            if path.name in zip_stems or (path.with_suffix(".zip")).is_file():
+                continue
+            conv = path / "conversations.json"
+            if conv.is_file():
+                data = _read_json(conv)
+                payloads.append(("conversations.json", data))
+            design = path / "design_chats"
+            if design.is_dir():
+                for item in sorted(design.glob("*.json")):
+                    payloads.append((f"design_chats/{item.name}", _read_json(item)))
+        elif path.suffix.lower() == ".json":
+            data = _read_json(path)
+            if _looks_like_claude_export(data):
+                payloads.append((path.name, data))
+        elif path.suffix.lower() == ".zip":
+            payloads, reason = _zip_claude_payloads(path)
+            if reason == "no_export":
+                continue
+            if reason:
+                # ChatGPT-zips en kapotte zips horen bij de ChatGPT-import.
+                continue
+            if payloads and not any(
+                name.startswith("design_chats/") or _looks_like_claude_export(data) for name, data in payloads
+            ):
+                continue
+        for name, data in payloads:
+            rows = data if isinstance(data, list) else [data]
+            if name.startswith("design_chats/") and isinstance(data, dict):
+                rows = [data]
+            if isinstance(data, list) and not _looks_like_claude_export(data) and not name.startswith("design_chats/"):
+                continue
+            for index, item in enumerate(rows):
+                if not isinstance(item, dict):
+                    continue
+                native = str(item.get("uuid") or item.get("id") or index)
+                origin = f"{path}#{native}" if not name.startswith("design_chats/") else f"{path}#design:{native}"
+                chat = _from_claude_conversation(item, origin)
+                stats["seen"] = stats.get("seen", 0) + 1
+                if chat:
+                    found.append(chat)
+                else:
+                    stats["empty"] = stats.get("empty", 0) + 1
+    stats["claude_export"] = len(found)
+    return found
 
 
 def _from_chatgpt_conversation(data: Any, source: str, origin: str) -> dict[str, Any] | None:
@@ -415,30 +567,64 @@ def _decode_chatgpt_data(path: Path) -> tuple[Any, str]:
     )
 
 
-def _parse_chatgpt_export(path: Path) -> tuple[list[dict[str, Any]], str]:
-    data = None
-    reason = ""
+def _chatgpt_export_payloads(path: Path) -> tuple[list[tuple[str, Any]], str]:
     if path.suffix == ".json":
         data = _read_json(path)
         if data is None:
             return [], "unreadable"
-    elif path.suffix == ".zip":
-        try:
-            with zipfile.ZipFile(path) as zf:
-                name = next((n for n in zf.namelist() if n.endswith("conversations.json")), "")
-                if not name:
-                    return [], "no_export"
-                data = json.loads(zf.read(name))
-        except Exception:
-            return [], _zip_unreadable_reason(path)
-    if not isinstance(data, list):
-        return [], "unreadable" if data is not None else "empty"
-    chats = []
-    for index, item in enumerate(data):
-        origin = f"{path}#{item.get('uuid') or index}" if isinstance(item, dict) else f"{path}#{index}"
-        chat = _from_chatgpt_conversation(item, "chatgpt", origin)
-        if chat:
-            chats.append(chat)
+        return [(path.name, data)], ""
+    if path.suffix != ".zip":
+        return [], "no_export"
+    try:
+        with zipfile.ZipFile(path) as zf:
+            payloads: list[tuple[str, Any]] = []
+            for name in zf.namelist():
+                base = Path(name).name.lower()
+                if base == "conversations.json" or (base.startswith("conversations-") and base.endswith(".json")):
+                    payloads.append((name, json.loads(zf.read(name))))
+                elif base == "group_chats.json":
+                    payloads.append((name, json.loads(zf.read(name))))
+            if not payloads:
+                return [], "no_export"
+            return payloads, ""
+    except Exception:
+        return [], _zip_unreadable_reason(path)
+
+
+def _parse_chatgpt_export(path: Path) -> tuple[list[dict[str, Any]], str]:
+    payloads, reason = _chatgpt_export_payloads(path)
+    if reason:
+        return [], reason
+    chats: list[dict[str, Any]] = []
+    saw_list = False
+    for name, data in payloads:
+        if Path(name).name.lower() == "group_chats.json" and isinstance(data, dict):
+            rows = data.get("chats") or []
+            if isinstance(rows, list):
+                saw_list = True
+                for index, item in enumerate(rows):
+                    if not isinstance(item, dict):
+                        continue
+                    origin = f"{path}#group:{item.get('id') or index}"
+                    chat = _from_chatgpt_conversation(item, "chatgpt", origin)
+                    if chat:
+                        chats.append(chat)
+            continue
+        if _looks_like_claude_export(data):
+            continue
+        if not isinstance(data, list):
+            continue
+        saw_list = True
+        for index, item in enumerate(data):
+            native = ""
+            if isinstance(item, dict):
+                native = str(item.get("conversation_id") or item.get("uuid") or item.get("id") or index)
+            origin = f"{path}#{native or index}"
+            chat = _from_chatgpt_conversation(item, "chatgpt", origin)
+            if chat:
+                chats.append(chat)
+    if not chats and not saw_list:
+        return [], "no_export"
     return chats, reason
 
 
@@ -479,7 +665,9 @@ def _chatgpt_app_chats(stats: dict[str, Any]) -> list[dict[str, Any]]:
         stats["data_reason"] = (
             f"{data_unreadable} van {data_files} .data-bestanden blijven onleesbaar. "
             "Elk bestand heeft een eigen 8-byte kop, is geen UTF-8 of UTF-16, en decodeert niet als JSON, gzip, zlib, zip of sqlite. "
-            "ChatGPT.app staat niet in Programma's, dus er is geen lokale decoder in een asar. "
+            "ChatGPT.app staat in Programma's/AI tools en gebruikt safeStorage, maar conversations-v3 blijft versleuteld. "
+            "Er is geen Keychain-item ChatGPT Safe Storage of conversations_v3_cache. "
+            "Claude las deze chats niet uit de .data-bestanden, maar uit de officiele export-zip. "
             "Er zijn geen Keychain-sleutels of inloggegevens gelezen."
         )
         stats["data_samples"] = reasons
@@ -494,12 +682,12 @@ def import_chatgpt() -> list[dict[str, Any]]:
 def import_chatgpt_with_stats() -> tuple[list[dict[str, Any]], dict[str, Any]]:
     stats: dict[str, Any] = {"seen": 0, "empty": 0, "unreadable": 0, "duplicate": 0}
     found = _chatgpt_app_chats(stats)
-    spots = [_home() / "Downloads", _home() / "Desktop", _home() / "Documents"]
+    spots = _export_spots()
     zip_reasons: list[str] = []
     for folder in spots:
         if not folder.is_dir():
             continue
-        for path in list(folder.glob("conversations.json")) + list(folder.glob("*.zip")):
+        for path in list(folder.glob("conversations.json")) + list(folder.glob("conversations-*.json")) + list(folder.glob("*.zip")):
             chats, reason = _parse_chatgpt_export(path)
             if reason == "no_export":
                 continue
@@ -879,10 +1067,56 @@ def import_projects() -> tuple[list[dict[str, Any]], dict[str, int]]:
                 }
             )
             stats["codex"] += 1
+    found.extend(_claude_export_projects(stats))
     for item in found:
         origin = str(item.get("origin") or item.get("name"))
         item["id"] = hashlib.sha256(origin.encode()).hexdigest()[:10]
     return found, stats
+
+
+def _claude_export_projects(stats: dict[str, int]) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    zip_stems = {path.stem for path in _claude_export_files() if path.suffix.lower() == ".zip"}
+    for path in _claude_export_files():
+        records: list[tuple[str, Any]] = []
+        if path.is_dir():
+            if path.name in zip_stems or path.with_suffix(".zip").is_file():
+                continue
+            folder = path / "projects"
+            if folder.is_dir():
+                for item in sorted(folder.glob("*.json")):
+                    records.append((item.name, _read_json(item)))
+        elif path.suffix.lower() == ".zip":
+            try:
+                with zipfile.ZipFile(path) as zf:
+                    for name in zf.namelist():
+                        if name.startswith("projects/") and name.endswith(".json"):
+                            records.append((name, json.loads(zf.read(name))))
+                        elif Path(name).name.lower() == "projects.json":
+                            records.append((name, json.loads(zf.read(name))))
+            except Exception:
+                continue
+        for name, data in records:
+            rows = data if isinstance(data, list) else [data]
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                title = str(item.get("name") or "Claude-project")
+                instructions = str(item.get("prompt_template") or item.get("description") or "Geimporteerd uit Claude-export.")
+                docs = item.get("docs") or item.get("documents") or []
+                if isinstance(docs, list) and docs:
+                    instructions = (instructions + f"\nDocumenten: {len(docs)}.")[:8000]
+                origin = f"{path}#project:{item.get('uuid') or name}"
+                found.append(
+                    {
+                        "name": _project_name(title) if title.startswith("-") else title[:80],
+                        "source": "claude",
+                        "origin": origin,
+                        "instructions": instructions[:8000],
+                    }
+                )
+                stats["claude"] = stats.get("claude", 0) + 1
+    return found
 
 
 def import_rules() -> dict[str, int]:

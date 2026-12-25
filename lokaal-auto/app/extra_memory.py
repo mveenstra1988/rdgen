@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 
@@ -127,8 +128,56 @@ def needed(hint: str) -> bool:
     return any(word in low for word in words)
 
 
+def claude_export_memory() -> str:
+    chunks: list[str] = []
+    spots = [Path.home() / "Downloads", Path.home() / "Desktop", Path.home() / "Documents"]
+    for folder in spots:
+        if not folder.is_dir():
+            continue
+        candidates = list(folder.glob("*.zip")) + [path for path in folder.glob("data-*") if path.is_dir()]
+        for path in candidates:
+            raw = None
+            if path.is_dir():
+                mem = path / "memories.json"
+                if mem.is_file():
+                    try:
+                        raw = json.loads(mem.read_text(encoding="utf-8"))
+                    except Exception:
+                        raw = None
+            elif path.suffix.lower() == ".zip":
+                try:
+                    import zipfile
+
+                    with zipfile.ZipFile(path) as zf:
+                        name = next((item for item in zf.namelist() if Path(item).name.lower() == "memories.json"), "")
+                        if name:
+                            raw = json.loads(zf.read(name))
+                except Exception:
+                    raw = None
+            rows = raw if isinstance(raw, list) else []
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                text = item.get("conversations_memory")
+                if isinstance(text, str) and text.strip():
+                    chunks.append(_clip(text, 4000))
+                projects = item.get("project_memories")
+                if isinstance(projects, dict):
+                    for value in projects.values():
+                        if isinstance(value, str) and value.strip():
+                            chunks.append(_clip(value, 800))
+                        elif isinstance(value, dict):
+                            body = value.get("content") or value.get("memory") or value.get("text") or ""
+                            if isinstance(body, str) and body.strip():
+                                chunks.append(_clip(body, 800))
+    return _clip("\n\n".join(part for part in chunks if part.strip()), 4000)
+
+
 def stored_memory() -> str:
     blocks = []
+    exported = claude_export_memory()
+    if exported:
+        blocks.append("Claude.ai-geheugen:\n" + exported)
     claude = claude_memory()
     if claude:
         blocks.append("Claude-geheugen:\n" + claude)
