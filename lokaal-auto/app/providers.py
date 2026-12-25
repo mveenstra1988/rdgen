@@ -98,7 +98,7 @@ def cli_status() -> dict[str, Any]:
                 if desk.get("logged_in"):
                     detail = (
                         app_name
-                        + " is ingelogd, de CLI niet. De app neemt geen desktop-token over. Log in met "
+                        + " is ingelogd, de CLI niet. De desktop-sessie is hier niet bruikbaar voor een modelaanroep. Log in met "
                         + login
                     )
                 else:

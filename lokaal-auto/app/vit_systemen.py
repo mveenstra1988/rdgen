@@ -838,7 +838,7 @@ def status(system_id: str = "") -> dict[str, Any]:
                 row["detail"] = "bereikbaar" if row["login"] else "niet bereikbaar"
             elif item["id"] == "sitebeheer":
                 info = _sitebeheer()
-                row["login"] = bool(info.get("ok"))
+                row["login"] = bool(info.get("login"))
                 row["detail"] = str(info.get("detail") or "beheer-app")
             else:
                 row["login"] = False
@@ -1010,9 +1010,24 @@ def _sitebeheer() -> dict[str, Any]:
         raise RuntimeError("Sitebeheer is niet bereikbaar.") from exc
     detail = "loginpagina " + str(login.status_code)
     items: list[Any] = []
-    token = _secret("authentik-sitebeheer-beheer-token.txt")
+    token_files = [
+        "authentik-sitebeheer-beheer-token.txt",
+        "migratiestraat-beheer-api-token.txt",
+        "servicehub-intake-beheer.veenstrait.nl.txt",
+        "vit-licentie-beheer-api-token.txt",
+        "sitebeheer-da-events-geheim.txt",
+        "sitebeheer-da-loginkey.txt",
+        "sitebeheer-n8n-factuur-pdf.txt",
+        "sitebeheer-n8n-moneybird-relaties.txt",
+        "sitebeheer-oidc.txt",
+        "sitebeheer-sessie-geheim.txt",
+    ]
     mcp_status = None
-    if token:
+    used = ""
+    for name in token_files:
+        token = _secret(name)
+        if not token:
+            continue
         try:
             mcp = httpx.post(
                 url + "/mcp",
@@ -1025,35 +1040,57 @@ def _sitebeheer() -> dict[str, Any]:
         except Exception:
             mcp_status = 0
         if mcp_status == 200:
-            detail = "MCP bereikbaar"
-            try:
-                listed = httpx.post(
-                    url + "/mcp",
-                    headers={"Authorization": "Bearer " + token, "Accept": "application/json", "Content-Type": "application/json"},
-                    json={"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "sites_lijst", "arguments": {}}},
-                    timeout=10.0,
-                )
-                payload = listed.json() if listed.status_code < 400 else {}
-                items = payload.get("result") or []
-            except Exception:
-                items = []
-        elif mcp_status:
-            detail = "beheer-app bereikbaar, MCP gaf " + str(mcp_status)
+            used = name
+            break
+    if mcp_status == 200:
+        detail = "MCP bereikbaar"
+        token = _secret(used)
+        try:
+            listed = httpx.post(
+                url + "/mcp",
+                headers={"Authorization": "Bearer " + token, "Accept": "application/json", "Content-Type": "application/json"},
+                json={"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "sites_lijst", "arguments": {}}},
+                timeout=10.0,
+            )
+            payload = listed.json() if listed.status_code < 400 else {}
+            items = payload.get("result") or []
+        except Exception:
+            items = []
+    elif mcp_status:
+        detail = "beheer-app bereikbaar, MCP gaf " + str(mcp_status)
+    chrome_login = None
     try:
-        from app.chrome_control import pages
+        from app import chrome_control
 
-        hosts = [str(item.get("host") or "") for item in (pages().get("pages") or [])]
+        hosts = [str(item.get("host") or "") for item in (chrome_control.pages().get("pages") or [])]
+        opened = ""
+        tab = {}
         if "beheer.veenstrait.nl" in hosts:
-            detail += ". Chrome-tab open"
+            tab = chrome_control._tab("beheer.veenstrait.nl")
+        elif chrome_control.chrome_cdp.enabled():
+            created = chrome_control.open_background(url + "/")
+            opened = str(created.get("id") or "")
+            time_mod = __import__("time")
+            time_mod.sleep(1.5)
+            tab = chrome_control._tab("beheer.veenstrait.nl")
+        if tab:
+            state = chrome_control.page_state(str(tab.get("webSocketDebuggerUrl") or ""))
+            chrome_login = not bool(state.get("login")) and "/login" not in str(state.get("url") or "")
+            detail += ". Chrome " + ("ingelogd" if chrome_login else "niet ingelogd")
+        if opened:
+            chrome_control.close_tab(opened)
     except Exception:
-        pass
+        detail += ". Chrome-tab niet gelezen"
+    login_ok = bool(chrome_login) or mcp_status == 200
     return {
         "ok": login.status_code < 500,
         "url": url,
         "detail": detail,
         "mcp_status": mcp_status,
+        "chrome_login": chrome_login,
         "items": _clean(items) if isinstance(items, list) else [],
         "soort": "beheer-app",
+        "login": login_ok,
     }
 
 

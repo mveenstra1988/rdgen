@@ -90,6 +90,47 @@ def test_memory_redacts_secrets(tmp_path, monkeypatch):
     assert "gewone regel" in text
 
 
+def test_vitvm_falls_back_to_existing_app(tmp_path, monkeypatch):
+    from app import koppelingen
+
+    real = Path("/Applications/VIT VM.app/Contents/MacOS/vitvm-mcp")
+    mapped = koppelingen._existing_command("/Users/mveenstra/Applications/VIT VM.app/Contents/MacOS/vitvm-mcp")
+    if real.is_file():
+        assert mapped == str(real)
+    else:
+        assert mapped.endswith("vitvm-mcp")
+
+
+def test_codex_toml_keeps_node_repl_env(tmp_path, monkeypatch):
+    from app import koppelingen
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: home)
+    (home / ".codex").mkdir()
+    (home / ".codex" / "config.toml").write_text(
+        '[mcp_servers.node_repl]\ncommand = "node_repl"\nstartup_timeout_sec = 120\n\n'
+        '[mcp_servers.node_repl.env]\nSKY_CUA_SERVICE_PATH = "/tmp/cua.app"\n',
+        encoding="utf-8",
+    )
+    raw = koppelingen._raw_servers()
+    spec = raw.get("node_repl") or {}
+    env = spec.get("env") if isinstance(spec.get("env"), dict) else {}
+    assert env.get("SKY_CUA_SERVICE_PATH") == "/tmp/cua.app"
+    assert float(spec.get("timeout") or 0) >= 40
+
+
+def test_office_command_finds_asar_script():
+    from app import koppelingen
+
+    command, args = koppelingen._office_command()
+    asar = Path("/Applications/AI tools/Claude.app/Contents/Resources/app.asar")
+    if asar.is_file():
+        assert command
+        assert args and args[0].endswith("office365-mcp-stdio.mjs")
+        assert Path(args[0]).is_file()
+
+
 def test_git_push_needs_confirm(tmp_path, monkeypatch):
     workspace = tmp_path / "site"
     workspace.mkdir()

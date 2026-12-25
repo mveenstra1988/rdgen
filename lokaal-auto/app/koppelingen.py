@@ -27,6 +27,11 @@ GITHUB_MCP = Path(
 OFFICE_MCP_DIR = Path(
     "/Applications/AI tools/Claude.app/Contents/Resources/app.asar.unpacked/resources/office365-mcp"
 )
+OFFICE_ASAR = Path("/Applications/AI tools/Claude.app/Contents/Resources/app.asar")
+VITVM_MCP_CANDIDATES = (
+    Path("/Applications/VIT VM.app/Contents/MacOS/vitvm-mcp"),
+    Path.home() / "Applications" / "VIT VM.app" / "Contents" / "MacOS" / "vitvm-mcp",
+)
 COMPUTER_USE_BIN = (
     Path.home()
     / ".codex"
@@ -166,17 +171,69 @@ def _disabled(spec: dict[str, Any]) -> bool:
     return False
 
 
+def _asar_extract_office() -> Path | None:
+    if not OFFICE_ASAR.is_file():
+        return None
+    from app.paths import home
+
+    dest = home() / "mcp" / "office365"
+    marker = dest / "office365-mcp-stdio.mjs"
+    if marker.is_file() and marker.stat().st_size > 1000:
+        return dest
+    try:
+        import struct
+
+        data = OFFICE_ASAR.read_bytes()
+        header_size = struct.unpack("<I", data[4:8])[0]
+        str_size = struct.unpack("<I", data[12:16])[0]
+        header = json.loads(data[16 : 16 + str_size].decode("utf-8"))
+        base = 8 + header_size
+        folder = header["files"]["resources"]["files"]["office365-mcp"]["files"]
+    except (OSError, KeyError, ValueError, json.JSONDecodeError, struct.error):
+        return None
+    dest.mkdir(parents=True, exist_ok=True)
+    for name, meta in folder.items():
+        target = dest / name
+        if meta.get("unpacked"):
+            src = OFFICE_MCP_DIR / name
+            if src.is_file():
+                target.write_bytes(src.read_bytes())
+            continue
+        offset = int(meta.get("offset") or 0)
+        size = int(meta.get("size") or 0)
+        target.write_bytes(data[base + offset : base + offset + size])
+    return dest if marker.is_file() else None
+
+
 def _office_command() -> tuple[str, list[str]]:
+    ensure_tool_path()
+    node = shutil.which("node") or ""
+    extracted = _asar_extract_office()
+    if extracted and node:
+        script = extracted / "office365-mcp-stdio.mjs"
+        if script.is_file():
+            return node, [str(script)]
     if not OFFICE_MCP_DIR.is_dir():
         return "", []
-    for name in ("office365-mcp-server", "office365-mcp", "server", "index.js", "mcp.js"):
+    for name in ("office365-mcp-stdio.mjs", "office365-mcp-server", "office365-mcp", "server", "index.js", "mcp.js"):
         path = OFFICE_MCP_DIR / name
-        if path.is_file() and (os.access(path, os.X_OK) or path.suffix == ".js"):
-            if path.suffix == ".js":
-                node = shutil.which("node") or ""
+        if path.is_file() and (os.access(path, os.X_OK) or path.suffix in {".js", ".mjs"}):
+            if path.suffix in {".js", ".mjs"}:
                 return (node, [str(path)]) if node else ("", [])
             return str(path), []
     return "", []
+
+
+def _existing_command(command: str) -> str:
+    path = Path(command)
+    if command and path.is_file():
+        return command
+    name = path.name
+    if name == "vitvm-mcp":
+        for candidate in VITVM_MCP_CANDIDATES:
+            if candidate.is_file():
+                return str(candidate)
+    return command
 
 
 def _enabled_codex_plugins() -> set[str]:
@@ -265,8 +322,20 @@ def _raw_servers(workspace: str = "") -> dict[str, dict[str, Any]]:
         if not isinstance(servers, dict):
             continue
         for name, spec in servers.items():
-            if isinstance(spec, dict) and name not in found and not _disabled(spec):
-                found[str(name)] = {**spec, "_source": source}
+            if not isinstance(spec, dict) or _disabled(spec):
+                continue
+            command = _existing_command(str(spec.get("command") or ""))
+            if command:
+                spec = {**spec, "command": command}
+            current_spec = found.get(str(name))
+            if current_spec:
+                old = str(current_spec.get("command") or "")
+                if old and Path(old).is_file():
+                    continue
+                if command and Path(command).is_file():
+                    found[str(name)] = {**spec, "_source": source}
+                continue
+            found[str(name)] = {**spec, "_source": source}
     toml = Path.home() / ".codex" / "config.toml"
     if toml.is_file():
         current = ""
@@ -281,33 +350,72 @@ def _raw_servers(workspace: str = "") -> dict[str, dict[str, Any]]:
             lines = toml.read_text(encoding="utf-8").splitlines()
         except OSError:
             lines = []
+        in_env = False
         for line in lines:
             raw = line.strip()
+            if raw.startswith("[mcp_servers.") and raw.endswith(".env]"):
+                name = raw[len("[mcp_servers.") : -len(".env]")]
+                if current and current != name:
+                    flush()
+                    current = name
+                elif not current:
+                    current = name
+                in_env = True
+                continue
             if raw.startswith("[mcp_servers.") and raw.endswith("]") and not raw.endswith(".env]"):
                 flush()
+                in_env = False
                 current = raw[len("[mcp_servers.") : -1]
                 continue
             if raw.startswith("[") and current and not raw.startswith("[mcp_servers." + current):
                 flush()
+                in_env = False
                 continue
             if not current or "=" not in raw:
                 continue
             key, value = raw.split("=", 1)
             key = key.strip()
-            value = value.strip().strip('"').strip("'")
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+                value = value[1:-1]
+            if in_env:
+                env = spec.setdefault("env", {})
+                if isinstance(env, dict):
+                    env[key] = value
+                continue
             if key in {"command", "url", "cwd"}:
-                spec[key] = value
+                spec[key] = _existing_command(value) if key == "command" else value
             elif key == "args":
                 spec["args"] = re.findall(r'"([^"]*)"', line)
             elif key == "enabled":
                 spec["enabled"] = value.lower() == "true"
+            elif key == "startup_timeout_sec":
+                try:
+                    spec["timeout"] = float(value)
+                except ValueError:
+                    pass
         flush()
     _plugin_mcp(found)
     if GITHUB_MCP.is_file() and os.access(GITHUB_MCP, os.X_OK) and "github" not in found:
         found["github"] = {"command": str(GITHUB_MCP), "args": ["stdio"], "_source": "claude-app"}
     office_cmd, office_args = _office_command()
     if office_cmd and "office365" not in found:
-        found["office365"] = {"command": office_cmd, "args": office_args, "_source": "claude-app"}
+        cwd = str(Path(office_args[0]).parent) if office_args else str(OFFICE_MCP_DIR)
+        found["office365"] = {
+            "command": office_cmd,
+            "args": office_args,
+            "cwd": cwd,
+            "timeout": 20,
+            "_source": "claude-app",
+        }
+    if "vitvm" in found:
+        found["vitvm"]["command"] = _existing_command(str(found["vitvm"].get("command") or ""))
+    if "computer-use" in found:
+        found["computer-use"]["timeout"] = 40
+    if "cua_repl" in found:
+        found["cua_repl"]["timeout"] = max(float(found["cua_repl"].get("timeout") or 0), 40)
+    if "node_repl" in found:
+        found["node_repl"]["timeout"] = max(float(found["node_repl"].get("timeout") or 0), 40)
     return {name: spec for name, spec in found.items() if not _disabled(spec)}
 
 
@@ -447,12 +555,14 @@ def _rpc_stdio(spec: dict[str, Any], method: str, params: dict[str, Any] | None 
             "clientInfo": {"name": "vit-ai-system", "version": "0.6"},
         },
     }
-    deadline = time.monotonic() + MCP_TIMEOUT
+    timeout = float(spec.get("timeout") or MCP_TIMEOUT)
+    deadline = time.monotonic() + timeout
     reply: dict[str, Any] = {}
     try:
         send(init)
         try:
-            _stdio_read(proc, 1, min(deadline, time.monotonic() + 3.0))
+            first_wait = timeout if timeout > MCP_TIMEOUT else min(3.0, timeout)
+            _stdio_read(proc, 1, min(deadline, time.monotonic() + first_wait))
         except RuntimeError:
             _stop_proc(proc)
             proc = subprocess.Popen(
@@ -467,7 +577,7 @@ def _rpc_stdio(spec: dict[str, Any], method: str, params: dict[str, Any] | None 
             )
             assert proc.stdin and proc.stdout
             newline["value"] = False
-            deadline = time.monotonic() + MCP_TIMEOUT
+            deadline = time.monotonic() + timeout
             send(init)
             _stdio_read(proc, 1, deadline)
         send({"jsonrpc": "2.0", "method": "notifications/initialized"})
@@ -649,4 +759,5 @@ def inventory(workspace: str = "") -> dict[str, Any]:
         "detail": "MCP, SSH, terminal, bestanden en de VIT-systemen op deze Mac zijn beschikbaar. Login doe je zelf met het officiële programma. Ontbrekende geheimen blijven losgekoppeld.",
         "office365": bool(_office_command()[0]),
         "github_mcp": GITHUB_MCP.is_file(),
+        "vitvm_mcp": any(path.is_file() for path in VITVM_MCP_CANDIDATES),
     }

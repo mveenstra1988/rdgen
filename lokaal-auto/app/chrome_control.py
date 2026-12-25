@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from urllib.parse import urlparse
 
@@ -103,6 +104,59 @@ def open_url(url: str) -> dict[str, Any]:
     chrome_cdp._cdp(ws_url, "Page.navigate", {"url": target}, timeout=10.0)
     parsed = urlparse(target)
     return {"ok": True, "host": parsed.hostname or "", "path": parsed.path or "/", "detail": "Pagina geopend in de bestaande Chrome."}
+
+
+def open_background(url: str) -> dict[str, Any]:
+    target = (url or "").strip()
+    if not target.startswith(("http://", "https://")):
+        raise RuntimeError("Geef een http- of https-adres.")
+    if not chrome_cdp.enabled():
+        raise RuntimeError("Chrome DevTools staat uit.")
+    import urllib.parse
+    import urllib.request
+
+    req = urllib.request.Request(
+        "http://127.0.0.1:9222/json/new?" + urllib.parse.quote(target, safe=":/?=&"),
+        method="PUT",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5.0) as response:
+            tab = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:
+        raise RuntimeError("Chrome kon geen tab openen.") from exc
+    parsed = urlparse(str(tab.get("url") or target))
+    return {
+        "ok": True,
+        "id": str(tab.get("id") or ""),
+        "host": parsed.hostname or "",
+        "path": parsed.path or "/",
+        "ws": str(tab.get("webSocketDebuggerUrl") or ""),
+    }
+
+
+def close_tab(tab_id: str) -> None:
+    if not tab_id or not chrome_cdp.enabled():
+        return
+    import urllib.request
+
+    try:
+        urllib.request.urlopen("http://127.0.0.1:9222/json/close/" + tab_id, timeout=3.0).read()
+    except Exception:
+        return
+
+
+def page_state(ws_url: str) -> dict[str, Any]:
+    result = chrome_cdp._cdp(
+        ws_url,
+        "Runtime.evaluate",
+        {
+            "expression": "({title: document.title, url: location.href, login: !!document.querySelector('input[type=password], form[action*=\"login\"]')})",
+            "returnByValue": True,
+        },
+        timeout=10.0,
+    )
+    value = ((result.get("result") or {}).get("value")) or {}
+    return value if isinstance(value, dict) else {}
 
 
 def blocked_send(query: str, action: str) -> bool:
