@@ -38,6 +38,20 @@ def test_import_reads_all_sources_without_cap(tmp_path, monkeypatch):
     (claude / "memory").mkdir()
     (claude / "memory" / "MEMORY.md").write_text("token=geheimwaarde\nBewaar de werkmap.\n", encoding="utf-8")
     (home / ".claude" / "CLAUDE.md").write_text("Claude regel zonder geheim.\n", encoding="utf-8")
+    (home / ".claude" / "settings.json").write_text(
+        json.dumps(
+            {
+                "theme": "auto",
+                "enabledPlugins": {"demo-plugin": True, "uit-plugin": False},
+                "modelSettings": {"demo-model": {"autoCompactWindow": "auto"}},
+                "apiKey": "mag-niet-mee",
+            }
+        ),
+        encoding="utf-8",
+    )
+    idb = home / "Library" / "Application Support" / "Claude" / "IndexedDB" / "https_claude.ai_0.indexeddb.leveldb"
+    idb.mkdir(parents=True)
+    (idb / "000003.log").write_bytes(b"composer draft zonder chat_messages")
 
     app_sessions = home / "Library" / "Application Support" / "Claude" / "local-agent-mode-sessions"
     app_sessions.mkdir(parents=True)
@@ -114,6 +128,10 @@ def test_import_reads_all_sources_without_cap(tmp_path, monkeypatch):
     con.commit()
     con.close()
     (home / ".codex" / "AGENTS.md").write_text("Codex geheugenregel.\n", encoding="utf-8")
+    (home / ".codex" / "config.toml").write_text(
+        'model = "demo-codex"\n[plugins."demo@local"]\nenabled = true\n',
+        encoding="utf-8",
+    )
     rules = home / ".codex" / "rules"
     rules.mkdir()
     (rules / "default.rules").write_text("Codex regel zonder geheim.\n", encoding="utf-8")
@@ -153,7 +171,7 @@ def test_import_reads_all_sources_without_cap(tmp_path, monkeypatch):
     con.commit()
     con.close()
 
-    from app import extra_memory, importer, skills, store
+    from app import extra_memory, importer, settings, skills, store
     from app.mac_rules import prompt_block
     from app.tools import memory_text
 
@@ -168,8 +186,13 @@ def test_import_reads_all_sources_without_cap(tmp_path, monkeypatch):
     from app.importer import _chat
     compact = _chat("claude", "lang", [long_chat] * 90, "origin-lang")
     assert compact is not None
-    assert len(compact["messages"]) <= 80
-    assert all(len(item["content"]) <= 8000 for item in compact["messages"])
+    assert len(compact["messages"]) == 90
+    assert compact["messages"][0]["content"]
+    assert compact["messages"][-1]["content"]
+    store.upsert_chats([compact])
+    saved = store.get_chat(compact["id"])
+    assert saved is not None
+    assert len(saved["messages"]) == 90
     assert result["counts"]["chatgpt"] >= 2
     assert result["counts"]["codex"] >= 2
     assert result["counts"]["cursor"] >= 2
@@ -192,9 +215,24 @@ def test_import_reads_all_sources_without_cap(tmp_path, monkeypatch):
     names = {item["name"] for item in adopted["skills"]}
     assert "plugin-skill" in names
 
+    before = store.chat_counts()["total"]
     again = importer.run_import()
-    assert again["imported"] == 0
+    assert store.chat_counts()["total"] == before
     assert again["projects_added"] == 0
+    assert again["settings"]["skipped_secrets"] >= 1
+    public = settings.load()
+    source = public.get("source_settings") or {}
+    blob = json.dumps(source)
+    lowered = blob.lower()
+    assert source.get("claude", {}).get("theme") == "auto"
+    assert source.get("claude", {}).get("plugins", {}).get("demo-plugin") is True
+    assert source.get("codex", {}).get("model") == "demo-codex"
+    assert "geheimwaarde" not in blob
+    assert "mag-niet-mee" not in blob
+    assert "apikey" not in lowered
+    assert "cookie" not in lowered
+    assert "password" not in lowered
+    assert result["skipped"]["claude"].get("indexeddb_imported") == 0
 
 
 def test_import_preview_has_codex(tmp_path, monkeypatch):

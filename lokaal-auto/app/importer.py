@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
+import io
 import json
 import sqlite3
 import time
 import uuid
 import zipfile
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -51,17 +54,7 @@ def _chat(source: str, title: str, messages: list[dict[str, str]], origin: str) 
         role = item.get("role")
         content = _redact(str(item.get("content") or "")).strip()
         if role in {"user", "assistant"} and content:
-            clean.append({"role": role, "content": content[:8000]})
-    if len(clean) > 80:
-        clean = [clean[0], *clean[-79:]]
-    total = 0
-    kept: list[dict[str, str]] = []
-    for item in reversed(clean):
-        total += len(item["content"])
-        if kept and total > 60000:
-            break
-        kept.append(item)
-    clean = list(reversed(kept))
+            clean.append({"role": role, "content": content})
     if not clean:
         return None
     now = time.time()
@@ -154,8 +147,114 @@ def import_claude() -> list[dict[str, Any]]:
     return chats
 
 
-def import_claude_with_stats() -> tuple[list[dict[str, Any]], dict[str, int]]:
-    stats = {"seen": 0, "empty": 0, "unreadable": 0, "duplicate": 0}
+def _json_blobs(raw: bytes) -> list[Any]:
+    found: list[Any] = []
+    for encoding in ("utf-8", "utf-16le"):
+        try:
+            text = raw.decode(encoding, errors="ignore")
+        except Exception:
+            if encoding == "utf-16le" and len(raw) > 1:
+                try:
+                    text = raw[1:].decode("utf-16le", errors="ignore")
+                except Exception:
+                    continue
+            else:
+                continue
+        decoder = json.JSONDecoder()
+        index = 0
+        while True:
+            start_obj = text.find("{", index)
+            start_arr = text.find("[", index)
+            starts = [pos for pos in (start_obj, start_arr) if pos >= 0]
+            if not starts:
+                break
+            start = min(starts)
+            try:
+                obj, end = decoder.raw_decode(text, start)
+            except json.JSONDecodeError:
+                index = start + 1
+                continue
+            found.append(obj)
+            index = end
+        if found:
+            break
+    return found
+
+
+def _looks_like_chat_payload(data: Any) -> bool:
+    if isinstance(data, dict):
+        if isinstance(data.get("chat_messages"), list) and data.get("chat_messages"):
+            return True
+        if isinstance(data.get("mapping"), dict) and data.get("mapping"):
+            return True
+        rows = data.get("messages")
+        if isinstance(rows, list) and rows:
+            first = rows[0]
+            if isinstance(first, dict) and (
+                first.get("role") in {"user", "assistant", "human"}
+                or first.get("sender") in {"user", "assistant", "human"}
+                or isinstance(first.get("author"), dict)
+            ):
+                return True
+    return False
+
+
+def _claude_indexeddb_roots() -> list[Path]:
+    base = _home() / "Library" / "Application Support" / "Claude"
+    roots = [base / "IndexedDB" / "https_claude.ai_0.indexeddb.leveldb"]
+    partitions = base / "Partitions"
+    if partitions.is_dir():
+        roots.extend(sorted(partitions.glob("*/IndexedDB/https_claude.ai_0.indexeddb.leveldb")))
+    return [path for path in roots if path.is_dir()]
+
+
+def import_claude_indexeddb(stats: dict[str, Any]) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    files = 0
+    blobs = 0
+    drafts = 0
+    readable_messages = 0
+    for root in _claude_indexeddb_roots():
+        for path in sorted(root.iterdir()):
+            if not path.is_file() or path.suffix.lower() not in {".log", ".ldb"}:
+                continue
+            files += 1
+            try:
+                raw = path.read_bytes()
+            except OSError:
+                stats["unreadable"] = stats.get("unreadable", 0) + 1
+                continue
+            lower = raw.lower()
+            if b"composer" in lower or b"draft-stash" in lower or b"draft" in lower:
+                drafts += 1
+            for obj in _json_blobs(raw):
+                blobs += 1
+                rows = obj if isinstance(obj, list) else [obj]
+                for item in rows:
+                    if not _looks_like_chat_payload(item):
+                        continue
+                    origin = f"claude-indexeddb:{path}:{item.get('uuid') or item.get('id') or blobs}"
+                    chat = _from_chatgpt_conversation(item, "claude", origin)
+                    if chat:
+                        found.append(chat)
+                        readable_messages += len(chat.get("messages") or [])
+    stats["indexeddb_files"] = files
+    stats["indexeddb_json"] = blobs
+    stats["indexeddb_draft_files"] = drafts
+    stats["indexeddb_imported"] = len(found)
+    stats["indexeddb_messages"] = readable_messages
+    if not found:
+        stats["indexeddb_reason"] = (
+            "IndexedDB van claude.ai heeft geen leesbare chatberichten. "
+            "De LevelDB bevat alleen een log zonder SST, Chromium-comparator idb_cmp1, "
+            "en hoogstens composer-klad. Local Storage heeft conversationStore zonder messages, sender of mapping. "
+            "Cookies en inloggegevens zijn niet gelezen."
+        )
+    return found
+
+
+def import_claude_with_stats() -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    stats: dict[str, Any] = {"seen": 0, "empty": 0, "unreadable": 0, "duplicate": 0}
     found: list[dict[str, Any]] = []
     seen_stems: set[str] = set()
     roots = [
@@ -183,6 +282,7 @@ def import_claude_with_stats() -> tuple[list[dict[str, Any]], dict[str, int]]:
             session = str(data.get("cliSessionId") or data.get("sessionId") or "")
             if session and session in seen_stems:
                 stats["duplicate"] += 1
+    found.extend(import_claude_indexeddb(stats))
     stats["imported"] = len(found)
     return found, stats
 
@@ -235,8 +335,89 @@ def _read_json(path: Path) -> Any:
         return None
 
 
+def _zip_unreadable_reason(path: Path) -> str:
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        return f"{path.name}: niet te lezen ({exc.__class__.__name__})"
+    size = len(raw)
+    starts_pk = raw.startswith(b"PK\x03\x04")
+    has_eocd = b"PK\x05\x06" in raw
+    has_zip64 = b"PK\x06\x06" in raw
+    name = ""
+    leftover = 0
+    method = None
+    comp = None
+    if starts_pk and size >= 30:
+        namelen = int.from_bytes(raw[26:28], "little")
+        extra = int.from_bytes(raw[28:30], "little")
+        name = raw[30 : 30 + namelen].decode("ascii", "replace")
+        leftover = max(0, size - 30 - namelen - extra)
+        method = int.from_bytes(raw[8:10], "little")
+        comp = int.from_bytes(raw[18:22], "little")
+    try:
+        zipfile.ZipFile(path).namelist()
+        zip_error = ""
+    except Exception as exc:
+        zip_error = f"{exc.__class__.__name__}: {exc}"
+    parts = [
+        f"{path.name} is {size} bytes",
+        f"begint met PK-header: {'ja' if starts_pk else 'nee'}",
+        f"einde-centrale-map: {'ja' if has_eocd or has_zip64 else 'nee'}",
+    ]
+    if name:
+        parts.append(f"lokale naam {name}")
+    if method is not None:
+        parts.append(f"methode {method}")
+    if comp is not None:
+        parts.append(f"gecomprimeerde grootte {comp}")
+    parts.append(f"rest na lokale header {leftover} bytes")
+    if zip_error:
+        parts.append(zip_error)
+    if starts_pk and not has_eocd and not has_zip64:
+        parts.append("archief is afgekapt of incompleet")
+    return "; ".join(parts)
+
+
+def _decode_chatgpt_data(path: Path) -> tuple[Any, str]:
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        return None, f"{path.name}: niet te lezen ({exc.__class__.__name__})"
+    attempts: list[str] = []
+    for encoding in ("utf-8", "utf-16le"):
+        try:
+            text = raw.decode(encoding)
+            data = json.loads(text)
+            return data, ""
+        except Exception as exc:
+            attempts.append(f"{encoding} {exc.__class__.__name__}")
+    for label, loader in (
+        ("gzip", gzip.decompress),
+        ("zlib", zlib.decompress),
+        ("zip", lambda blob: zipfile.ZipFile(io.BytesIO(blob)).read(zipfile.ZipFile(io.BytesIO(blob)).namelist()[0])),
+    ):
+        try:
+            out = loader(raw)
+            data = json.loads(out.decode("utf-8"))
+            return data, ""
+        except Exception as exc:
+            attempts.append(f"{label} {exc.__class__.__name__}")
+    if raw.startswith(b"SQLite format 3"):
+        attempts.append("sqlite wel header, geen gesprek")
+    else:
+        attempts.append("geen sqlite")
+    header = raw[:8].hex() if raw else ""
+    unique = "unieke header" if header else "lege header"
+    return None, (
+        f"{path.name}: {len(raw)} bytes, {unique} {header}, geen UTF-8/UTF-16 JSON, "
+        f"geen gzip/zlib/zip/sqlite. Pogingen: {', '.join(attempts)}"
+    )
+
+
 def _parse_chatgpt_export(path: Path) -> tuple[list[dict[str, Any]], str]:
     data = None
+    reason = ""
     if path.suffix == ".json":
         data = _read_json(path)
         if data is None:
@@ -249,7 +430,7 @@ def _parse_chatgpt_export(path: Path) -> tuple[list[dict[str, Any]], str]:
                     return [], "no_export"
                 data = json.loads(zf.read(name))
         except Exception:
-            return [], "unreadable"
+            return [], _zip_unreadable_reason(path)
     if not isinstance(data, list):
         return [], "unreadable" if data is not None else "empty"
     chats = []
@@ -258,14 +439,17 @@ def _parse_chatgpt_export(path: Path) -> tuple[list[dict[str, Any]], str]:
         chat = _from_chatgpt_conversation(item, "chatgpt", origin)
         if chat:
             chats.append(chat)
-    return chats, ""
+    return chats, reason
 
 
-def _chatgpt_app_chats(stats: dict[str, int]) -> list[dict[str, Any]]:
+def _chatgpt_app_chats(stats: dict[str, Any]) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
     classic = _home() / "Library" / "Application Support" / "com.openai.chat"
+    reasons: list[str] = []
     if not classic.exists():
         return found
+    data_files = 0
+    data_unreadable = 0
     for folder in classic.glob("conversations-*"):
         files = [path for path in folder.iterdir() if path.is_file()] if folder.is_dir() else []
         for path in files:
@@ -274,11 +458,13 @@ def _chatgpt_app_chats(stats: dict[str, int]) -> list[dict[str, Any]]:
             if path.suffix.lower() == ".json":
                 data = _read_json(path)
             elif path.suffix.lower() == ".data":
-                try:
-                    raw = path.read_bytes()
-                    data = json.loads(raw.decode("utf-8"))
-                except Exception:
+                data_files += 1
+                data, reason = _decode_chatgpt_data(path)
+                if data is None:
+                    data_unreadable += 1
                     stats["unreadable"] = stats.get("unreadable", 0) + 1
+                    if len(reasons) < 3:
+                        reasons.append(reason)
                     continue
             else:
                 continue
@@ -287,6 +473,16 @@ def _chatgpt_app_chats(stats: dict[str, int]) -> list[dict[str, Any]]:
                 found.append(chat)
             else:
                 stats["empty"] = stats.get("empty", 0) + 1
+    stats["data_files"] = data_files
+    stats["data_unreadable"] = data_unreadable
+    if data_unreadable:
+        stats["data_reason"] = (
+            f"{data_unreadable} van {data_files} .data-bestanden blijven onleesbaar. "
+            "Elk bestand heeft een eigen 8-byte kop, is geen UTF-8 of UTF-16, en decodeert niet als JSON, gzip, zlib, zip of sqlite. "
+            "ChatGPT.app staat niet in Programma's, dus er is geen lokale decoder in een asar. "
+            "Er zijn geen Keychain-sleutels of inloggegevens gelezen."
+        )
+        stats["data_samples"] = reasons
     return found
 
 
@@ -295,22 +491,29 @@ def import_chatgpt() -> list[dict[str, Any]]:
     return chats
 
 
-def import_chatgpt_with_stats() -> tuple[list[dict[str, Any]], dict[str, int]]:
-    stats = {"seen": 0, "empty": 0, "unreadable": 0, "duplicate": 0}
+def import_chatgpt_with_stats() -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    stats: dict[str, Any] = {"seen": 0, "empty": 0, "unreadable": 0, "duplicate": 0}
     found = _chatgpt_app_chats(stats)
     spots = [_home() / "Downloads", _home() / "Desktop", _home() / "Documents"]
+    zip_reasons: list[str] = []
     for folder in spots:
         if not folder.is_dir():
             continue
         for path in list(folder.glob("conversations.json")) + list(folder.glob("*.zip")):
             chats, reason = _parse_chatgpt_export(path)
+            if reason == "no_export":
+                continue
+            if reason and reason not in {"unreadable", "empty"}:
+                stats["unreadable"] += 1
+                zip_reasons.append(reason)
+                continue
             if reason == "unreadable":
                 stats["unreadable"] += 1
                 continue
-            if reason == "no_export":
-                continue
             stats["seen"] += 1
             found.extend(chats)
+    if zip_reasons:
+        stats["zip_reason"] = zip_reasons[0] if len(zip_reasons) == 1 else zip_reasons
     stats["imported"] = len(found)
     return found, stats
 
@@ -746,6 +949,206 @@ def import_skills() -> dict[str, int]:
     }
 
 
+_SECRET_MARKERS = (
+    "token",
+    "cookie",
+    "password",
+    "passwd",
+    "secret",
+    "apikey",
+    "api_key",
+    "api-key",
+    "auth",
+    "oauth",
+    "credential",
+)
+
+
+def _is_secret_key(name: str) -> bool:
+    lowered = str(name or "").lower()
+    return any(marker in lowered for marker in _SECRET_MARKERS)
+
+
+def _safe_bool_map(raw: Any) -> dict[str, bool]:
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, bool] = {}
+    for key, value in raw.items():
+        if _is_secret_key(str(key)):
+            continue
+        if isinstance(value, dict) and "enabled" in value:
+            out[str(key)] = bool(value.get("enabled"))
+        elif isinstance(value, bool):
+            out[str(key)] = value
+    return out
+
+
+def _read_json_file(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def import_source_settings() -> dict[str, Any]:
+    from app import settings as settings_mod
+
+    collected: dict[str, Any] = {"skipped_secrets": 0}
+    claude: dict[str, Any] = {}
+    claude_settings = _home() / ".claude" / "settings.json"
+    data = _read_json_file(claude_settings) if claude_settings.is_file() else None
+    if isinstance(data, dict):
+        if isinstance(data.get("theme"), str) and not _is_secret_key("theme"):
+            claude["theme"] = data["theme"]
+        plugins = _safe_bool_map(data.get("enabledPlugins"))
+        if plugins:
+            claude["plugins"] = plugins
+            claude["plugins_on"] = sum(1 for value in plugins.values() if value)
+            claude["plugins_total"] = len(plugins)
+        models = data.get("modelSettings")
+        if isinstance(models, dict):
+            claude["models"] = [str(name) for name in models if not _is_secret_key(str(name))]
+        for key in data:
+            if _is_secret_key(str(key)):
+                collected["skipped_secrets"] += 1
+    app_cfg = _home() / "Library" / "Application Support" / "Claude" / "config.json"
+    cfg = _read_json_file(app_cfg) if app_cfg.is_file() else None
+    if isinstance(cfg, dict):
+        if isinstance(cfg.get("userThemeMode"), str):
+            claude["app_theme"] = cfg["userThemeMode"]
+        for key in cfg:
+            if _is_secret_key(str(key)):
+                collected["skipped_secrets"] += 1
+    if claude:
+        collected["claude"] = claude
+
+    chatgpt: dict[str, Any] = {}
+    chat_root = _home() / "Library" / "Application Support" / "com.openai.chat"
+    if chat_root.is_dir():
+        encrypted = 0
+        for folder in chat_root.glob("models-*"):
+            if folder.is_dir():
+                encrypted += sum(1 for path in folder.iterdir() if path.suffix == ".data")
+        chatgpt["encrypted_model_files"] = encrypted
+        chatgpt["readable"] = False
+        chatgpt["reason"] = (
+            "ChatGPT.app-instellingen staan in versleutelde .data-bestanden. "
+            "Thema, modelkeuze en plugins zijn daar niet als tekst te lezen. Inloggegevens niet gelezen."
+        )
+        collected["chatgpt"] = chatgpt
+
+    import tomllib
+
+    codex: dict[str, Any] = {}
+    codex_cfg = _home() / ".codex" / "config.toml"
+    if codex_cfg.is_file():
+        try:
+            parsed = tomllib.loads(codex_cfg.read_text(encoding="utf-8"))
+        except Exception:
+            parsed = {}
+        if isinstance(parsed, dict):
+            if isinstance(parsed.get("model"), str):
+                codex["model"] = parsed["model"]
+            if isinstance(parsed.get("model_reasoning_effort"), str):
+                codex["reasoning"] = parsed["model_reasoning_effort"]
+            plugins = _safe_bool_map(parsed.get("plugins"))
+            if plugins:
+                codex["plugins"] = plugins
+                codex["plugins_on"] = sum(1 for value in plugins.values() if value)
+                codex["plugins_total"] = len(plugins)
+            for key in parsed:
+                if _is_secret_key(str(key)):
+                    collected["skipped_secrets"] += 1
+    if codex:
+        collected["codex"] = codex
+
+    cursor: dict[str, Any] = {}
+    storage = _home() / "Library" / "Application Support" / "Cursor" / "User" / "globalStorage" / "storage.json"
+    stored = _read_json_file(storage) if storage.is_file() else None
+    if isinstance(stored, dict):
+        if isinstance(stored.get("theme"), str):
+            cursor["theme"] = stored["theme"]
+        if isinstance(stored.get("glass.theme.settingsId"), str):
+            cursor["theme_name"] = stored["glass.theme.settingsId"]
+        for key in stored:
+            if _is_secret_key(str(key)):
+                collected["skipped_secrets"] += 1
+    user_settings = _home() / "Library" / "Application Support" / "Cursor" / "User" / "settings.json"
+    user = _read_json_file(user_settings) if user_settings.is_file() else None
+    if isinstance(user, dict):
+        for key, value in user.items():
+            if _is_secret_key(str(key)):
+                collected["skipped_secrets"] += 1
+                continue
+            if "theme" in str(key).lower() and isinstance(value, str):
+                cursor["theme"] = value
+            if "model" in str(key).lower() and isinstance(value, str) and not _is_secret_key(str(key)):
+                cursor["model"] = value
+    cli = _home() / ".cursor" / "cli-config.json"
+    cli_data = _read_json_file(cli) if cli.is_file() else None
+    if isinstance(cli_data, dict):
+        model = cli_data.get("selectedModel") if isinstance(cli_data.get("selectedModel"), dict) else cli_data.get("model")
+        if isinstance(model, dict) and isinstance(model.get("modelId"), str):
+            cursor["model"] = model["modelId"]
+        display = cli_data.get("display")
+        if isinstance(display, dict) and isinstance(display.get("mode"), str):
+            cursor["display"] = display["mode"]
+        for key in cli_data:
+            if _is_secret_key(str(key)):
+                collected["skipped_secrets"] += 1
+    plugin_ids: set[str] = set()
+    vscdb = _home() / "Library" / "Application Support" / "Cursor" / "User" / "globalStorage" / "state.vscdb"
+    if vscdb.is_file():
+        try:
+            con = sqlite3.connect(f"file:{vscdb}?mode=ro", uri=True)
+            rows = con.execute(
+                "SELECT key, value FROM ItemTable WHERE key LIKE 'cursor.plugins.installedIds.%'"
+            ).fetchall()
+            theme_row = con.execute("SELECT value FROM ItemTable WHERE key = 'colorThemeData'").fetchone()
+            con.close()
+        except sqlite3.Error:
+            rows = []
+            theme_row = None
+        if theme_row and not cursor.get("theme_name"):
+            raw = theme_row[0]
+            if isinstance(raw, bytes):
+                raw = raw.decode("utf-8", "replace")
+            try:
+                theme_data = json.loads(raw)
+            except Exception:
+                theme_data = {}
+            if isinstance(theme_data, dict) and isinstance(theme_data.get("label"), str):
+                cursor["theme_name"] = theme_data["label"]
+        for _key, value in rows:
+            try:
+                items = json.loads(value)
+            except Exception:
+                continue
+            if isinstance(items, list):
+                for item in items:
+                    if isinstance(item, dict) and item.get("id"):
+                        plugin_ids.add(str(item["id"]))
+        if plugin_ids:
+            cursor["plugins_installed"] = len(plugin_ids)
+            cursor["plugins_on"] = True
+    if cursor:
+        collected["cursor"] = cursor
+
+    current = settings_mod.load()
+    current["source_settings"] = collected
+    settings_mod.save(current)
+    return {
+        "claude": bool(collected.get("claude")),
+        "chatgpt": bool(collected.get("chatgpt")),
+        "codex": bool(collected.get("codex")),
+        "cursor": bool(collected.get("cursor")),
+        "skipped_secrets": collected.get("skipped_secrets") or 0,
+        "claude_plugins_on": (collected.get("claude") or {}).get("plugins_on") or 0,
+        "codex_plugins_on": (collected.get("codex") or {}).get("plugins_on") or 0,
+        "cursor_plugins": (collected.get("cursor") or {}).get("plugins_installed") or 0,
+    }
+
+
 def preview() -> dict[str, Any]:
     groups = {
         "claude": import_claude(),
@@ -796,6 +1199,7 @@ def run_import(sources: list[str] | None = None) -> dict[str, Any]:
         skills_stats = import_skills()
         rules_stats = import_rules()
         memory_stats = import_memory()
+    settings_stats = import_source_settings()
     return {
         "ok": True,
         "imported": imported,
@@ -806,4 +1210,6 @@ def run_import(sources: list[str] | None = None) -> dict[str, Any]:
         "skills": skills_stats,
         "rules": rules_stats,
         "memory": memory_stats,
+        "settings": settings_stats,
+        "store": store.chat_counts(),
     }

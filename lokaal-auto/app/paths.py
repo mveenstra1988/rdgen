@@ -48,5 +48,9 @@ def chats_path() -> Path:
     return home() / "chats.json"
 
 
+def chats_db_path() -> Path:
+    return home() / "chats.sqlite"
+
+
 def state_path() -> Path:
     return home() / "account-state.json"

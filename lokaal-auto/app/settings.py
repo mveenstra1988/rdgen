@@ -48,6 +48,7 @@ def _default() -> dict[str, Any]:
         "servicehub_employee": "mike@veenstrait.nl",
         "servicehub_persona": "saskia",
         "servicehub_auto_send": False,
+        "source_settings": {},
     }
 
 
@@ -67,6 +68,8 @@ def load() -> dict[str, Any]:
                 data["subscriptions"] = []
             if not isinstance(data.get("use_cli"), dict):
                 data["use_cli"] = _default()["use_cli"]
+            if not isinstance(data.get("source_settings"), dict):
+                data["source_settings"] = {}
             for name in ("claude", "codex", "cursor", "gemini", "grok"):
                 data["use_cli"].setdefault(name, True)
     if not str(data.get("workspace") or "").strip():
@@ -122,6 +125,7 @@ def public_settings() -> dict[str, Any]:
         "servicehub_employee": data.get("servicehub_employee") or "mike@veenstrait.nl",
         "servicehub_persona": data.get("servicehub_persona") or "saskia",
         "servicehub_auto_send": bool(data.get("servicehub_auto_send")),
+        "source_settings": data.get("source_settings") if isinstance(data.get("source_settings"), dict) else {},
     }
 
 
