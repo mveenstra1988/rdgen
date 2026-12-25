@@ -75,6 +75,16 @@ html[data-theme="light"] body {
 .start-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .start-choices button { border: 1px solid var(--line); background: rgba(255,255,255,0.05); border-radius: 8px; padding: 8px 12px; }
 .file-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.file-folder { margin: 8px 0 4px; color: var(--muted); font-size: 0.78rem; }
+.drop { border: 1px dashed var(--line); border-radius: 8px; padding: 6px 8px; }
+.chat-group.customer summary, .rail-label.customer { color: #f0c7a2; }
+.bouw-preview.phone-frame { align-items: center; background: #111; border-radius: 28px; padding: 18px 12px; }
+.bouw-preview.phone-frame .bouw-frame { width: 390px; max-width: 100%; border: 10px solid #1c1c1c; border-radius: 28px; }
+.zoek-hits { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.zoek-hits button { text-align: left; }
+.tour { position: fixed; inset: 0; background: rgba(4, 8, 14, 0.55); display: grid; place-items: center; z-index: 6; }
+.tour-card { width: min(420px, calc(100vw - 32px)); padding: 18px; border-radius: 18px; background: var(--glass-strong); border: 1px solid var(--line); }
+.tour-card h2 { margin: 6px 0; }
 .drag { cursor: col-resize; border-radius: 8px; background: rgba(255,255,255,0.04); }
 .drag:hover { background: rgba(142, 224, 200, 0.28); }
 .rail, .stage, .card, .sheet, .login-card, .bubble, .composer textarea, .picker select {

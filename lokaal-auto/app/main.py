@@ -119,6 +119,7 @@ class ProjectIn(BaseModel):
     brand_ink: str | None = None
     brand_font: str | None = None
     brand_tone: str | None = None
+    customer: bool | None = None
 
 
 class MemoryIn(BaseModel):

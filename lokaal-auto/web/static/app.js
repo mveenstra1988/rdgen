@@ -6,6 +6,7 @@ const state = {
   pending: null,
   talking: false,
   projectId: "",
+  editorOriginal: "",
 };
 
 const els = {
@@ -217,6 +218,10 @@ async function refreshChats() {
     });
     row.appendChild(btn);
     row.appendChild(pin);
+    row.draggable = true;
+    row.addEventListener("dragstart", (event) => {
+      event.dataTransfer.setData("text/chat", chat.id);
+    });
     parent.appendChild(row);
   };
   const plain = chats.filter((item) => item.role !== "leider" && item.role !== "sub");
@@ -232,13 +237,21 @@ async function refreshChats() {
   const projects = (await api("/api/projects")).projects || [];
   for (const project of projects) {
     const team = chats.filter((item) => item.project_id === project.id && (item.role === "leider" || item.role === "sub"));
-    if (!team.length) continue;
     const fold = document.createElement("details");
-    fold.className = "chat-group";
+    fold.className = "chat-group" + (project.customer ? " customer" : "");
+    fold.dataset.project = project.id;
     const summary = document.createElement("summary");
-    summary.textContent = project.name;
+    summary.textContent = project.customer ? project.name + " · klant" : project.name;
     fold.appendChild(summary);
     for (const chat of team) addChat(chat, fold);
+    fold.addEventListener("dragover", (event) => event.preventDefault());
+    fold.addEventListener("drop", async (event) => {
+      event.preventDefault();
+      const id = event.dataTransfer.getData("text/chat");
+      if (!id) return;
+      await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ project_id: project.id }) });
+      await refreshChats();
+    });
     els.list.appendChild(fold);
   }
 }
@@ -251,7 +264,7 @@ async function refreshProjects() {
   for (const project of data.projects || []) {
     const opt = document.createElement("option");
     opt.value = project.id;
-    opt.textContent = project.name;
+    opt.textContent = project.customer ? project.name + " · klant" : project.name;
     pick.appendChild(opt);
   }
   pick.value = current;
@@ -265,8 +278,10 @@ async function refreshProjects() {
     document.getElementById("project-name").value = chosen.name || "";
     document.getElementById("project-instructions").value = chosen.instructions || "";
     document.getElementById("project-memory").value = chosen.memory_mode || "default";
+    document.getElementById("project-customer").checked = Boolean(chosen.customer);
     document.getElementById("project-files").textContent = (chosen.files || []).map((item) => item.name).join(", ");
   }
+  document.querySelector(".rail-label").classList.toggle("customer", Boolean(chosen && chosen.customer));
 }
 
 async function openChat(id) {
@@ -434,6 +449,7 @@ document.getElementById("project-save").addEventListener("click", async () => {
         name: document.getElementById("project-name").value,
         instructions: document.getElementById("project-instructions").value,
         memory_mode: document.getElementById("project-memory").value,
+        customer: document.getElementById("project-customer").checked,
       }),
     });
     msg.textContent = "Project bewaard.";
@@ -478,6 +494,11 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     document.getElementById("composer").requestSubmit();
   }
+  if (meta && event.key.toLowerCase() === "k" && event.shiftKey) {
+    event.preventDefault();
+    openSearch();
+    return;
+  }
   if (meta && event.key.toLowerCase() === "k") {
     event.preventDefault();
     appShell.classList.remove("rail-collapsed");
@@ -486,6 +507,8 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.key === "Escape") {
     if (els.settings.open) els.settings.close();
+    const zoek = document.getElementById("zoekvenster");
+    if (zoek.open) zoek.close();
     document.getElementById("chat-preview").hidden = true;
     document.getElementById("preview-drag").hidden = true;
     document.querySelector(".chat-split").classList.remove("with-preview");
@@ -831,6 +854,9 @@ async function openEditorFile(name) {
   const file = await api("/api/file?path=" + encodeURIComponent(name));
   document.getElementById("editor-path").textContent = file.path;
   document.getElementById("editor-body").value = file.content;
+  state.editorOriginal = file.content;
+  document.getElementById("editor-diff").hidden = true;
+  document.getElementById("editor-diff-actions").hidden = true;
   paintEditor();
   document.getElementById("editor-msg").textContent = "";
 }
@@ -849,13 +875,25 @@ async function loadEditor() {
     box.textContent = "Kies eerst een werkmap, of maak een nieuw bestand.";
     return;
   }
+  const groups = {};
   for (const name of files) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "ghost";
-    btn.textContent = name;
-    btn.addEventListener("click", () => openEditorFile(name));
-    box.appendChild(btn);
+    const folder = name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "Werkmap";
+    (groups[folder] ||= []).push(name);
+  }
+  for (const folder of Object.keys(groups).sort()) {
+    const label = document.createElement("p");
+    label.className = "file-folder";
+    label.textContent = folder;
+    box.appendChild(label);
+    for (const name of groups[folder]) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ghost";
+      btn.textContent = name.split("/").pop();
+      btn.title = name;
+      btn.addEventListener("click", () => openEditorFile(name));
+      box.appendChild(btn);
+    }
   }
 }
 
@@ -879,14 +917,53 @@ document.getElementById("editor-create").addEventListener("click", async () => {
   }
 });
 
-document.getElementById("editor-save").addEventListener("click", async () => {
+function lineDiff(before, after) {
+  const oldLines = String(before || "").split("\n");
+  const newLines = String(after || "").split("\n");
+  const max = Math.max(oldLines.length, newLines.length);
+  const lines = [];
+  for (let i = 0; i < max; i++) {
+    const left = oldLines[i];
+    const right = newLines[i];
+    if (left === right) continue;
+    if (left !== undefined) lines.push("- " + left);
+    if (right !== undefined) lines.push("+ " + right);
+  }
+  return lines.join("\n") || "Geen verschil.";
+}
+
+document.getElementById("editor-save").addEventListener("click", () => {
+  const path = document.getElementById("editor-path").textContent;
+  const msg = document.getElementById("editor-msg");
+  if (!path) {
+    msg.textContent = "Kies eerst een bestand.";
+    return;
+  }
+  const diff = document.getElementById("editor-diff");
+  diff.hidden = false;
+  diff.textContent = lineDiff(state.editorOriginal || "", document.getElementById("editor-body").value);
+  document.getElementById("editor-diff-actions").hidden = false;
+  msg.textContent = "Controleer het verschil. Daarna bewaren of niet.";
+});
+
+document.getElementById("editor-diff-no").addEventListener("click", () => {
+  document.getElementById("editor-diff").hidden = true;
+  document.getElementById("editor-diff-actions").hidden = true;
+  document.getElementById("editor-msg").textContent = "Niet bewaard.";
+});
+
+document.getElementById("editor-diff-ok").addEventListener("click", async () => {
   const path = document.getElementById("editor-path").textContent;
   const msg = document.getElementById("editor-msg");
   try {
+    const content = document.getElementById("editor-body").value;
     await api("/api/file", {
       method: "POST",
-      body: JSON.stringify({ path, content: document.getElementById("editor-body").value }),
+      body: JSON.stringify({ path, content }),
     });
+    state.editorOriginal = content;
+    document.getElementById("editor-diff").hidden = true;
+    document.getElementById("editor-diff-actions").hidden = true;
     msg.textContent = "Bewaard.";
     await refreshPreview();
   } catch (e) {
@@ -1728,10 +1805,12 @@ document.getElementById("bouw-preview-stop").addEventListener("click", () => bou
 document.getElementById("bouw-desktop").addEventListener("click", () => {
   document.getElementById("bouw-frame").classList.remove("phone");
   document.getElementById("chat-frame").classList.remove("phone");
+  document.querySelector(".bouw-preview").classList.remove("phone-frame");
 });
 document.getElementById("bouw-phone").addEventListener("click", () => {
   document.getElementById("bouw-frame").classList.add("phone");
   document.getElementById("chat-frame").classList.add("phone");
+  document.querySelector(".bouw-preview").classList.add("phone-frame");
 });
 document.getElementById("bouw-shot").addEventListener("click", async () => {
   const phone = document.getElementById("bouw-frame").classList.contains("phone");
@@ -1866,5 +1945,120 @@ dragSplit(document.getElementById("bouw-drag"), (x) => {
   document.documentElement.style.setProperty("--code", `${pct}%`);
   rememberSize("vit-code-width", pct);
 });
+
+const pinDrop = document.getElementById("pin-drop");
+pinDrop.addEventListener("dragover", (event) => event.preventDefault());
+pinDrop.addEventListener("drop", async (event) => {
+  event.preventDefault();
+  const id = event.dataTransfer.getData("text/chat");
+  if (!id) return;
+  await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ pinned: true }) });
+  await refreshChats();
+});
+
+async function openSearch() {
+  const dialog = document.getElementById("zoekvenster");
+  dialog.showModal();
+  document.getElementById("zoek-alles").focus();
+  await runSearch();
+}
+
+async function runSearch() {
+  const query = document.getElementById("zoek-alles").value.trim().toLowerCase();
+  const box = document.getElementById("zoek-hits");
+  box.innerHTML = "";
+  const add = (label, action) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ghost";
+    btn.textContent = label;
+    btn.addEventListener("click", async () => {
+      document.getElementById("zoekvenster").close();
+      await action();
+    });
+    box.appendChild(btn);
+  };
+  const chats = (await api("/api/chats" + (query ? "?q=" + encodeURIComponent(query) : ""))).chats || [];
+  for (const chat of chats.slice(0, 8)) add("Gesprek: " + (chat.title || "Nieuwe chat"), () => openChat(chat.id));
+  if (query) {
+    try {
+      const files = await api("/api/bouw/zoek?q=" + encodeURIComponent(query));
+      for (const hit of (files.hits || []).slice(0, 8)) {
+        add("Bestand: " + hit.path, async () => {
+          showView("editor");
+          await openEditorFile(hit.path);
+        });
+      }
+    } catch (_) {}
+  }
+  const settings = [
+    ["Instellingen: werkmap", () => document.getElementById("open-settings").click()],
+    ["Instellingen: project", () => document.getElementById("open-settings").click()],
+    ["Bouwen", () => showView("editor")],
+    ["Handleiding", () => showView("help")],
+  ];
+  for (const [label, action] of settings) {
+    if (!query || label.toLowerCase().includes(query)) add(label, action);
+  }
+}
+
+document.getElementById("open-zoek").addEventListener("click", () => openSearch());
+document.getElementById("zoek-alles").addEventListener("input", () => runSearch());
+
+function panelKey(el, index) {
+  return (el.closest("section")?.id || "app") + ":" + (el.querySelector("summary")?.textContent || index);
+}
+
+function rememberPanels() {
+  const open = [];
+  document.querySelectorAll("details.fold, details.chat-group").forEach((el, index) => {
+    const key = panelKey(el, index);
+    el.dataset.panel = key;
+    if (el.open) open.push(key);
+    el.addEventListener("toggle", () => {
+      const current = JSON.parse(localStorage.getItem("vit-panels") || "[]");
+      const next = current.filter((item) => item !== key);
+      if (el.open) next.push(key);
+      localStorage.setItem("vit-panels", JSON.stringify(next));
+    });
+  });
+  const saved = JSON.parse(localStorage.getItem("vit-panels") || "[]");
+  document.querySelectorAll("details.fold, details.chat-group").forEach((el) => {
+    if (saved.includes(el.dataset.panel)) el.open = true;
+  });
+}
+
+const TOUR = [
+  ["Werkmap", "Kies bij Instellingen de map waarin de app mag werken."],
+  ["Model", "Laat Auto staan. De app kiest per vraag het model."],
+  ["Chat", "Typ een vraag en druk op Stuur."],
+  ["Bouwen", "Open Bouwen om een website of app te maken en de preview te zien."],
+];
+let tourAt = 0;
+
+function showTour() {
+  if (localStorage.getItem("vit-tour") === "klaar") return;
+  const box = document.getElementById("rondleiding");
+  box.hidden = false;
+  const [title, text] = TOUR[tourAt];
+  document.getElementById("tour-step").textContent = `Stap ${tourAt + 1} van ${TOUR.length}`;
+  document.getElementById("tour-title").textContent = title;
+  document.getElementById("tour-text").textContent = text;
+}
+
+function endTour() {
+  localStorage.setItem("vit-tour", "klaar");
+  document.getElementById("rondleiding").hidden = true;
+}
+
+document.getElementById("tour-skip").addEventListener("click", endTour);
+document.getElementById("tour-next").addEventListener("click", () => {
+  tourAt += 1;
+  if (tourAt >= TOUR.length) endTour();
+  else showTour();
+});
+
+rememberPanels();
+showTour();
 
 boot();

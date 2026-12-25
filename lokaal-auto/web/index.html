@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>VIT AI system</title>
-  <link rel="stylesheet" href="/static/styles.css?v=icons3">
+  <link rel="stylesheet" href="/static/styles.css?v=meer">
 </head>
 <body>
   <div id="login" class="login" hidden>
@@ -37,6 +37,8 @@
         <button type="button" data-view="help" title="Handleiding"><span class="ico">?</span><span class="lbl">Handleiding</span></button>
       </nav>
       <button id="new-chat" class="ghost" type="button" title="Nieuwe chat"><span class="ico">+</span><span class="lbl">Nieuwe chat</span></button>
+      <button id="open-zoek" class="ghost" type="button" title="Zoeken in de hele app"><span class="ico">⌕</span><span class="lbl">Zoeken</span></button>
+      <p id="pin-drop" class="chat-label drop">Sleep hier om vast te zetten</p>
       <input id="chat-search" placeholder="Zoek in gesprekken">
       <label class="rail-label">Project
         <select id="project-pick"><option value="">Geen project</option></select>
@@ -342,6 +344,11 @@
                 <pre id="editor-hl" class="editor-hl" aria-hidden="true"></pre>
                 <textarea id="editor-body" rows="18" spellcheck="false" placeholder="Kies links een bestand."></textarea>
                 <button id="editor-save" class="ghost" type="button">Bewaren</button>
+                <pre id="editor-diff" class="output" hidden></pre>
+                <div id="editor-diff-actions" class="row" hidden>
+                  <button id="editor-diff-ok" class="primary" type="button">Zo bewaren</button>
+                  <button id="editor-diff-no" class="ghost" type="button">Niet bewaren</button>
+                </div>
                 <button id="editor-open-chat" class="ghost" type="button">Open dit bestand in de chat</button>
                 <p id="editor-msg" class="hint"></p>
               </div>
@@ -459,6 +466,29 @@
     </nav>
   </div>
 
+  <dialog id="zoekvenster" class="sheet">
+    <form method="dialog" class="sheet-head">
+      <h2>Zoeken</h2>
+      <button value="close">Sluiten</button>
+    </form>
+    <div class="sheet-body">
+      <input id="zoek-alles" placeholder="Gesprek, bestand of instelling">
+      <div id="zoek-hits" class="zoek-hits"></div>
+    </div>
+  </dialog>
+
+  <div id="rondleiding" class="tour" hidden>
+    <div class="tour-card">
+      <p id="tour-step" class="hint">Stap 1 van 4</p>
+      <h2 id="tour-title">Werkmap</h2>
+      <p id="tour-text">Kies bij Instellingen de map waarin de app mag werken.</p>
+      <div class="row">
+        <button id="tour-skip" class="ghost" type="button">Overslaan</button>
+        <button id="tour-next" class="primary" type="button">Volgende</button>
+      </div>
+    </div>
+  </div>
+
   <dialog id="settings" class="sheet">
     <form method="dialog" class="sheet-head">
       <h2>Instellingen</h2>
@@ -486,6 +516,7 @@
               <option value="project">Alleen dit project</option>
             </select>
           </label>
+          <label class="check"><input id="project-customer" type="checkbox"> Klantproject</label>
           <label class="ghost attach">Projectbestand<input id="project-file" type="file" hidden></label>
           <p id="project-files" class="hint"></p>
           <button id="project-save" class="primary" type="button">Project bewaren</button>
@@ -574,6 +605,6 @@
   </dialog>
 
   <script src="/static/help.js"></script>
-  <script src="/static/app.js?v=icons"></script>
+  <script src="/static/app.js?v=meer"></script>
 </body>
 </html>

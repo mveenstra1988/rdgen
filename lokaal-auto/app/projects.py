@@ -73,6 +73,7 @@ def save_project(data: dict[str, Any]) -> dict[str, Any]:
         "brand_ink": str(data.get("brand_ink") if data.get("brand_ink") is not None else (current or {}).get("brand_ink") or "")[:20],
         "brand_font": str(data.get("brand_font") if data.get("brand_font") is not None else (current or {}).get("brand_font") or "")[:80],
         "brand_tone": str(data.get("brand_tone") if data.get("brand_tone") is not None else (current or {}).get("brand_tone") or "")[:200],
+        "customer": bool(data.get("customer") if data.get("customer") is not None else (current or {}).get("customer")),
         "created": (current or {}).get("created") or now,
         "updated": now,
     }
