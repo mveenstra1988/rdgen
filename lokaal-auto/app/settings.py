@@ -26,6 +26,11 @@ def _default() -> dict[str, Any]:
         "instructions": "",
         "custom_style": "",
         "memory_on": True,
+        "servicehub_url": "https://servicehub.vitwerkplek.nl",
+        "servicehub_token_file": "",
+        "servicehub_employee": "mike@veenstrait.nl",
+        "servicehub_persona": "saskia",
+        "servicehub_auto_send": False,
     }
 
 
@@ -60,6 +65,12 @@ def save(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _servicehub_token_set(data: dict[str, Any]) -> bool:
+    from app.servicehub import token_from_settings
+
+    return bool(token_from_settings(data))
+
+
 def public_settings() -> dict[str, Any]:
     data = load()
     return {
@@ -73,6 +84,12 @@ def public_settings() -> dict[str, Any]:
         "custom_style": data.get("custom_style") or "",
         "accounts": [],
         "subscriptions": [_public_subscription(item) for item in data.get("subscriptions") or [] if isinstance(item, dict)],
+        "servicehub_url": data.get("servicehub_url") or "https://servicehub.vitwerkplek.nl",
+        "servicehub_token_file": data.get("servicehub_token_file") or "",
+        "servicehub_token_set": _servicehub_token_set(data),
+        "servicehub_employee": data.get("servicehub_employee") or "mike@veenstrait.nl",
+        "servicehub_persona": data.get("servicehub_persona") or "saskia",
+        "servicehub_auto_send": bool(data.get("servicehub_auto_send")),
     }
 
 
@@ -163,6 +180,21 @@ def update_settings(payload: dict[str, Any]) -> dict[str, Any]:
         for name in ("claude", "codex", "cursor", "gemini", "grok"):
             if name in payload["use_cli"]:
                 data["use_cli"][name] = bool(payload["use_cli"][name])
+    if "servicehub_url" in payload:
+        from app.servicehub import servicehub_url
+
+        data["servicehub_url"] = servicehub_url(str(payload.get("servicehub_url") or ""))
+    if "servicehub_token_file" in payload:
+        data["servicehub_token_file"] = str(payload.get("servicehub_token_file") or "").strip()
+    if "servicehub_employee" in payload:
+        data["servicehub_employee"] = str(payload.get("servicehub_employee") or "").strip() or "mike@veenstrait.nl"
+    if "servicehub_persona" in payload:
+        persona = str(payload.get("servicehub_persona") or "saskia").strip().lower()
+        if persona not in {"saskia", "richard", "rick"}:
+            raise ValueError("Kies Saskia, Richard of Rick.")
+        data["servicehub_persona"] = persona
+    if "servicehub_auto_send" in payload:
+        data["servicehub_auto_send"] = bool(payload.get("servicehub_auto_send"))
     if "lan_enabled" in payload:
         data["lan_enabled"] = bool(payload.get("lan_enabled"))
     pin = payload.get("pin")

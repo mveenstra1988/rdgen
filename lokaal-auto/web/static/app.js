@@ -420,6 +420,15 @@ async function loadSettingsForm() {
   document.getElementById("cli-cursor").checked = !!data.use_cli?.cursor;
   document.getElementById("cli-gemini").checked = !!data.use_cli?.gemini;
   document.getElementById("cli-grok").checked = !!data.use_cli?.grok;
+  document.getElementById("servicehub-url").value = data.servicehub_url || "https://servicehub.vitwerkplek.nl";
+  document.getElementById("servicehub-token-file").value = data.servicehub_token_file || "";
+  document.getElementById("servicehub-employee").value = data.servicehub_employee || "mike@veenstrait.nl";
+  document.getElementById("servicehub-default-persona").value = data.servicehub_persona || "saskia";
+  document.getElementById("servicehub-auto-send").checked = !!data.servicehub_auto_send;
+  document.getElementById("servicehub-persona").value = data.servicehub_persona || "saskia";
+  document.getElementById("servicehub-state").textContent = data.servicehub_auto_send
+    ? "Automatisch versturen staat aan."
+    : "Automatisch versturen staat uit. Eerst de klanttekst, daarna ja.";
   document.getElementById("lan-urls").textContent = (data.lan_urls || []).length
     ? `Open op je telefoon: ${data.lan_urls.join(" of ")}`
     : "Nog geen telefoonadres. Zet telefoontoegang aan en sla op.";
@@ -645,6 +654,11 @@ document.getElementById("save-settings").addEventListener("click", async () => {
         lan_enabled: document.getElementById("lan-on").checked,
         pin: document.getElementById("lan-pin").value,
         quality_review: document.getElementById("review-on").checked,
+        servicehub_url: document.getElementById("servicehub-url").value,
+        servicehub_token_file: document.getElementById("servicehub-token-file").value,
+        servicehub_employee: document.getElementById("servicehub-employee").value,
+        servicehub_persona: document.getElementById("servicehub-default-persona").value,
+        servicehub_auto_send: document.getElementById("servicehub-auto-send").checked,
         use_cli: {
           claude: document.getElementById("cli-claude").checked,
           codex: document.getElementById("cli-codex").checked,
@@ -2004,6 +2018,84 @@ document.getElementById("look-screen").addEventListener("click", async () => {
   const note = [data.title, data.text || data.detail].filter(Boolean).join("\n");
   els.input.value = (els.input.value ? els.input.value + "\n\n" : "") + "Dit staat op het scherm:\n" + note;
   els.input.focus();
+});
+
+let servicehubDraftId = "";
+
+document.getElementById("servicehub-open").addEventListener("click", async () => {
+  const card = document.getElementById("servicehub-card");
+  card.hidden = false;
+  try {
+    const status = await api("/api/servicehub");
+    document.getElementById("servicehub-msg").textContent = status.detail || "";
+    document.getElementById("servicehub-persona").value = status.persona || "saskia";
+  } catch (e) {
+    document.getElementById("servicehub-msg").textContent = e.message;
+  }
+});
+
+document.getElementById("servicehub-draft").addEventListener("click", async () => {
+  const msg = document.getElementById("servicehub-msg");
+  try {
+    const data = await api("/api/servicehub/concept", {
+      method: "POST",
+      body: JSON.stringify({
+        incoming: document.getElementById("servicehub-incoming").value,
+        channel: document.getElementById("servicehub-channel").value,
+        persona: document.getElementById("servicehub-persona").value,
+      }),
+    });
+    servicehubDraftId = data.id || "";
+    document.getElementById("servicehub-customer").textContent = data.customer || "";
+    document.getElementById("servicehub-draft-body").textContent = data.draft || "";
+    msg.textContent = data.needs_yes
+      ? "Klanttekst staat eerst. Er gaat niets weg zonder ja."
+      : "Automatisch versturen staat aan. Controleer de klanttekst.";
+  } catch (e) {
+    msg.textContent = e.message;
+  }
+});
+
+document.getElementById("servicehub-yes").addEventListener("click", async () => {
+  const msg = document.getElementById("servicehub-msg");
+  if (!servicehubDraftId) return;
+  try {
+    const data = await api("/api/servicehub/akkoord", {
+      method: "POST",
+      body: JSON.stringify({ id: servicehubDraftId, yes: true }),
+    });
+    msg.textContent = data.detail || "Ja ontvangen.";
+  } catch (e) {
+    msg.textContent = e.message;
+  }
+});
+
+document.getElementById("servicehub-no").addEventListener("click", async () => {
+  const msg = document.getElementById("servicehub-msg");
+  if (!servicehubDraftId) return;
+  try {
+    const data = await api("/api/servicehub/akkoord", {
+      method: "POST",
+      body: JSON.stringify({ id: servicehubDraftId, yes: false }),
+    });
+    msg.textContent = data.detail || "Nee ontvangen.";
+  } catch (e) {
+    msg.textContent = e.message;
+  }
+});
+
+document.getElementById("servicehub-send").addEventListener("click", async () => {
+  const msg = document.getElementById("servicehub-msg");
+  if (!servicehubDraftId) return;
+  try {
+    const data = await api("/api/servicehub/verstuur", {
+      method: "POST",
+      body: JSON.stringify({ id: servicehubDraftId }),
+    });
+    msg.textContent = data.detail || "Er is niets verstuurd.";
+  } catch (e) {
+    msg.textContent = e.message;
+  }
 });
 
 document.getElementById("split-answer").addEventListener("click", async () => {

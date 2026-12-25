@@ -27,7 +27,7 @@ const HELP = [
   {
     id: "help-memory",
     title: "Geheugen, aanpassingen en privacy",
-    body: "Instellingen bewaart de werkmap, vaste instructies, eigen stijl, het gekozen project, taken, de bibliotheek, geheugen, aanpassingen, abonnementen, telefoon en het logboek. Het chatscherm houdt alleen wat nodig is om te vragen en te antwoorden. Als je iets aangeeft of mist, bijvoorbeeld met de woorden ik mis of voortaan, past de tool zich aan. Die aanwijzing blijft staan voor latere gesprekken. Met Wijzigingen toestaan mag de tool ook zijn eigen app-bestanden aanpassen. Het privacyfilter staat altijd aan. Namen, telefoonnummers, e-mail, BSN, IBAN en adres gaan versleuteld naar de AI. In het antwoord worden ze weer teruggezet. Een vraag wordt daardoor niet tegengehouden.",
+    body: "Instellingen bewaart de werkmap, vaste instructies, eigen stijl, het gekozen project, taken, de bibliotheek, geheugen, aanpassingen, abonnementen, ServiceHub, telefoon en het logboek. Het chatscherm houdt alleen wat nodig is om te vragen en te antwoorden. Als je iets aangeeft of mist, bijvoorbeeld met de woorden ik mis of voortaan, past de tool zich aan. Die aanwijzing blijft staan voor latere gesprekken. Met Wijzigingen toestaan mag de tool ook zijn eigen app-bestanden aanpassen. Het privacyfilter staat altijd aan. Namen, telefoonnummers, e-mail, BSN, IBAN en adres gaan versleuteld naar de AI. In het antwoord worden ze weer teruggezet. Een vraag wordt daardoor niet tegengehouden.",
   },
   {
     id: "help-models",
@@ -38,6 +38,11 @@ const HELP = [
     id: "help-bots",
     title: "Bots, import, skills en editor",
     body: "Een bot doet één taak. Een team laat meerdere bots na elkaar werken. Importeren haalt gesprekken uit Claude, ChatGPT en Cursor op deze Mac. Er worden geen wachtwoorden of tokens gelezen. Skills toont de meegeleverde skills voor codering, webdesign, security, SEO, GEO en marketing. Overnemen haalt ook skills uit Claude, Cursor en de werkmap. Per vraag gaan alleen passende instructies mee. Bouwen is de werkplek voor websites en applicaties. Alles blijft lokaal. Je start een preview, maakt een screenshot, ziet wijzigingen, gebruikt lokale git zonder GitHub, kiest een startpunt, bewaart de huisstijl, draait de oplevercheck, zoekt in de code, bekijkt de terminal, opent een lokale database, houdt geheimen uit .env bij het model weg, hergebruikt onderdelen, en zet eerst staging klaar. Productie gaat alleen naar een map op deze computer, en pas na ja.",
+  },
+  {
+    id: "help-servicehub",
+    title: "ServiceHub",
+    body: "Mail, WhatsApp en gesprekken blijven in ServiceHub. Deze app maakt geen tweede inbox. Plak het klantbericht, kies mail, WhatsApp of gesprek, en kies Saskia, Richard of Rick. Eerst zie je de klanttekst. Daarna het concept. Versturen kan pas na ja. Automatisch versturen staat standaard uit. Die schakelaar zit bij Instellingen en blijft uit tot je hem later zelf aanzet. ServiceHub MCP kan zoeken en mailcontext lezen. Inbox, WhatsApp-lijst en gesprekkenlijst zitten niet in die koppeling. Er gaat geen echt klantbericht weg vanuit deze app.",
   },
   {
     id: "help-accounts",

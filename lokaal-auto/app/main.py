@@ -175,6 +175,11 @@ class SettingsIn(BaseModel):
     workspace: str | None = None
     instructions: str | None = None
     custom_style: str | None = None
+    servicehub_url: str | None = None
+    servicehub_token_file: str | None = None
+    servicehub_employee: str | None = None
+    servicehub_persona: str | None = None
+    servicehub_auto_send: bool | None = None
 
 
 class AccountIn(BaseModel):
@@ -1185,6 +1190,81 @@ async def split_answer(body: SplitIn):
     from app.werk import split_customer
 
     return split_customer(body.text)
+
+
+class ServiceHubSearchIn(BaseModel):
+    term: str = Field(min_length=1)
+
+
+class ServiceHubDraftIn(BaseModel):
+    incoming: str = Field(min_length=1)
+    channel: str = "mail"
+    persona: str = "saskia"
+    draft: str = ""
+    subject: str = ""
+
+
+class ServiceHubDecideIn(BaseModel):
+    id: str
+    yes: bool = False
+
+
+class ServiceHubSendIn(BaseModel):
+    id: str
+
+
+@app.get("/api/servicehub")
+async def servicehub_status():
+    from app import servicehub
+
+    return servicehub.check(settings_mod.load())
+
+
+@app.post("/api/servicehub/zoek")
+async def servicehub_search(body: ServiceHubSearchIn):
+    from app import servicehub
+
+    try:
+        return servicehub.search(settings_mod.load(), body.term)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/servicehub/concept")
+async def servicehub_draft(body: ServiceHubDraftIn):
+    from app import servicehub
+
+    try:
+        return servicehub.prepare_reply(
+            settings_mod.load(),
+            incoming=body.incoming,
+            channel_name=body.channel,
+            persona_name=body.persona,
+            draft=body.draft,
+            subject=body.subject,
+        )
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/servicehub/akkoord")
+async def servicehub_decide(body: ServiceHubDecideIn):
+    from app import servicehub
+
+    try:
+        return servicehub.decide(body.id, body.yes)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/servicehub/verstuur")
+async def servicehub_send(body: ServiceHubSendIn):
+    from app import servicehub
+
+    try:
+        return servicehub.send(body.id, settings_mod.load())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 class ChooseIn(BaseModel):

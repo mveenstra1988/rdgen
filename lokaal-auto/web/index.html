@@ -128,6 +128,7 @@
             <button id="task-handover" class="ghost" type="button">Overdracht</button>
             <button id="look-screen" class="ghost" type="button">Kijk mee</button>
             <button id="split-answer" class="ghost" type="button">Splits klanttekst</button>
+            <button id="servicehub-open" class="ghost" type="button">ServiceHub-antwoord</button>
             <button id="speak-answer" class="ghost" type="button">Voorlezen</button>
             <button id="make-image" class="ghost" type="button">Beeld maken</button>
             <button id="make-diagram" class="ghost" type="button">Diagram maken</button>
@@ -193,6 +194,36 @@
           <h3>Dit gaat naar de AI</h3>
           <pre id="preview-body" class="output"></pre>
           <button id="preview-send" class="primary" type="button">Versturen</button>
+        </div>
+        <div id="servicehub-card" class="card" hidden>
+          <h3>ServiceHub-antwoord</h3>
+          <p class="hint">Mail, WhatsApp en gesprekken blijven in ServiceHub. Eerst zie je de klanttekst. Versturen kan pas na ja. Automatisch versturen staat standaard uit.</p>
+          <label>Kanaal
+            <select id="servicehub-channel">
+              <option value="mail">Mail</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="call">Gesprek</option>
+            </select>
+          </label>
+          <label>Antwoorden als
+            <select id="servicehub-persona">
+              <option value="saskia">Saskia</option>
+              <option value="richard">Richard</option>
+              <option value="rick">Rick</option>
+            </select>
+          </label>
+          <textarea id="servicehub-incoming" rows="4" placeholder="Plak hier het klantbericht uit ServiceHub"></textarea>
+          <button id="servicehub-draft" class="primary" type="button">Concept maken</button>
+          <p class="hint">Klanttekst eerst</p>
+          <pre id="servicehub-customer" class="output"></pre>
+          <p class="hint">Concept</p>
+          <pre id="servicehub-draft-body" class="output"></pre>
+          <div class="row">
+            <button id="servicehub-yes" class="primary" type="button">Ja</button>
+            <button id="servicehub-no" class="ghost" type="button">Nee</button>
+            <button id="servicehub-send" class="ghost" type="button">Versturen</button>
+          </div>
+          <p id="servicehub-msg" class="hint"></p>
         </div>
         <form id="composer" class="composer">
           <label class="ghost attach">Bijlage<input id="attach" type="file" multiple hidden></label>
@@ -608,6 +639,23 @@
         </div>
         <button id="sub-add" class="ghost" type="button">Abonnement toevoegen</button>
         <ul id="sub-list" class="plain"></ul>
+      </section>
+      <section>
+        <h3>ServiceHub</h3>
+        <p class="hint">ServiceHub blijft de bron voor mail, WhatsApp en gesprekken. Deze app maakt geen tweede inbox. Het MCP-token staat in een bestand, niet in dit scherm.</p>
+        <label>ServiceHub-adres <input id="servicehub-url" placeholder="https://servicehub.vitwerkplek.nl"></label>
+        <label>Tokenbestand <input id="servicehub-token-file" placeholder="/Users/jij/.config/lokaal-auto/servicehub.token"></label>
+        <label>Medewerker <input id="servicehub-employee" placeholder="mike@veenstrait.nl"></label>
+        <label>Standaard antwoorden als
+          <select id="servicehub-default-persona">
+            <option value="saskia">Saskia</option>
+            <option value="richard">Richard</option>
+            <option value="rick">Rick</option>
+          </select>
+        </label>
+        <label class="check"><input id="servicehub-auto-send" type="checkbox"> Automatisch versturen als Saskia, Richard of Rick</label>
+        <p class="hint">Laat dit uit. Aan betekent later versturen zonder ja. Nu blijft de klanttekst eerst, en gaat er niets weg zonder ja.</p>
+        <p id="servicehub-state" class="hint"></p>
       </section>
       <section>
         <h3>Privacy</h3>
