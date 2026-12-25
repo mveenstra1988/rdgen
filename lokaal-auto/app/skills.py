@@ -330,7 +330,8 @@ def set_enabled(skill_id: str, enabled: bool) -> dict[str, Any]:
 
 
 def _score(text: str, item: dict[str, Any]) -> int:
-    words = set(re.findall(r"[a-zA-ZÀ-ÿ0-9]{4,}", (text or "").lower()))
+    skip = {"deze", "voor", "naar", "over", "project", "vraag", "graag", "welke", "hoort"}
+    words = {word for word in re.findall(r"[a-zA-ZÀ-ÿ0-9]{4,}", (text or "").lower()) if word not in skip}
     hay = f"{item.get('name')} {item.get('description')} {item.get('category')}".lower()
     score = sum(1 for word in words if word in hay)
     if item.get("name", "").lower() in (text or "").lower():
@@ -359,7 +360,8 @@ def route_for(text: str, limit: int = 2) -> list[dict[str, Any]]:
         if not item.get("enabled", True):
             continue
         score = _score(text, item)
-        if score:
+        named = str(item.get("name") or "").lower() in (text or "").lower()
+        if score >= 2 or named:
             ranked.append((score, item))
     ranked.sort(key=lambda row: row[0], reverse=True)
     return [item for _score_value, item in ranked[:limit]]
