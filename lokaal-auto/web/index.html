@@ -197,7 +197,7 @@
         </div>
         <div id="servicehub-card" class="card" hidden>
           <h3>ServiceHub-antwoord</h3>
-          <p class="hint">Mail, WhatsApp en gesprekken blijven in ServiceHub. Eerst zie je de klanttekst. Versturen kan pas na ja. Automatisch versturen staat standaard uit.</p>
+          <p class="hint">Mail, WhatsApp en gesprekken blijven in ServiceHub. Haal het bericht daar op. Eerst zie je de klanttekst. Versturen kan pas na ja. Automatisch versturen staat standaard uit.</p>
           <label>Kanaal
             <select id="servicehub-channel">
               <option value="mail">Mail</option>
@@ -212,7 +212,11 @@
               <option value="rick">Rick</option>
             </select>
           </label>
-          <textarea id="servicehub-incoming" rows="4" placeholder="Plak hier het klantbericht uit ServiceHub"></textarea>
+          <div class="row">
+            <button id="servicehub-load" class="ghost" type="button">Ophalen uit ServiceHub</button>
+          </div>
+          <ul id="servicehub-list" class="plain"></ul>
+          <textarea id="servicehub-incoming" rows="4" placeholder="Het klantbericht uit ServiceHub verschijnt hier"></textarea>
           <button id="servicehub-draft" class="primary" type="button">Concept maken</button>
           <p class="hint">Klanttekst eerst</p>
           <pre id="servicehub-customer" class="output"></pre>
@@ -642,7 +646,7 @@
       </section>
       <section>
         <h3>ServiceHub</h3>
-        <p class="hint">ServiceHub blijft de bron voor mail, WhatsApp en gesprekken. Deze app maakt geen tweede inbox. Het MCP-token staat in een bestand, niet in dit scherm.</p>
+        <p class="hint">ServiceHub blijft de bron voor mail, WhatsApp en gesprekken. Deze app maakt geen tweede inbox. Een MCP-token of de bestaande Mac-toegang tot ServiceHub blijft in een bestand, niet in dit scherm.</p>
         <label>ServiceHub-adres <input id="servicehub-url" placeholder="https://servicehub.vitwerkplek.nl"></label>
         <label>Tokenbestand <input id="servicehub-token-file" placeholder="/Users/jij/.config/lokaal-auto/servicehub.token"></label>
         <label>Medewerker <input id="servicehub-employee" placeholder="mike@veenstrait.nl"></label>

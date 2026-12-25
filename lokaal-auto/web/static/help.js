@@ -42,7 +42,7 @@ const HELP = [
   {
     id: "help-servicehub",
     title: "ServiceHub",
-    body: "Mail, WhatsApp en gesprekken blijven in ServiceHub. Deze app maakt geen tweede inbox. Plak het klantbericht, kies mail, WhatsApp of gesprek, en kies Saskia, Richard of Rick. Eerst zie je de klanttekst. Daarna het concept. Versturen kan pas na ja. Automatisch versturen staat standaard uit. Die schakelaar zit bij Instellingen en blijft uit tot je hem later zelf aanzet. ServiceHub MCP kan zoeken en mailcontext lezen. Inbox, WhatsApp-lijst en gesprekkenlijst zitten niet in die koppeling. Er gaat geen echt klantbericht weg vanuit deze app.",
+    body: "Mail, WhatsApp en gesprekken blijven in ServiceHub. Deze app maakt geen tweede inbox. Kies mail, WhatsApp of gesprek, haal het bericht op uit ServiceHub, en kies Saskia, Richard of Rick. Eerst zie je de klanttekst. Daarna het concept. Versturen kan pas na ja. Automatisch versturen staat standaard uit. Die schakelaar zit bij Instellingen en blijft uit tot je hem later zelf aanzet. Rick is geen ServiceHub-antwoordnaam. Er gaat geen echt klantbericht weg zonder ja, en zonder een ServiceHub-medewerkersessie gaat er ook na ja niets weg.",
   },
   {
     id: "help-accounts",

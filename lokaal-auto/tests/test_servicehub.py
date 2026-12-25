@@ -57,6 +57,7 @@ def _hub():
 
 def test_servicehub_draft_needs_yes_and_never_sends(tmp_path, monkeypatch):
     monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
+    monkeypatch.setenv("LOKAAL_AUTO_SERVICEHUB_SSH", "0")
     monkeypatch.delenv("LOKAAL_AUTO_SERVICEHUB_TOKEN", raising=False)
     token = tmp_path / "mcp.token"
     token.write_text("test-mcp\n", encoding="utf-8")
@@ -127,6 +128,7 @@ def test_servicehub_draft_needs_yes_and_never_sends(tmp_path, monkeypatch):
 
 def test_servicehub_rejects_unknown_host(tmp_path, monkeypatch):
     monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
+    monkeypatch.setenv("LOKAAL_AUTO_SERVICEHUB_SSH", "0")
     from app.servicehub import servicehub_url
 
     try:
@@ -138,6 +140,7 @@ def test_servicehub_rejects_unknown_host(tmp_path, monkeypatch):
 
 def test_auto_send_switch_defaults_off_and_can_be_stored(tmp_path, monkeypatch):
     monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
+    monkeypatch.setenv("LOKAAL_AUTO_SERVICEHUB_SSH", "0")
     from app import settings
     from app.main import app
 
@@ -152,3 +155,90 @@ def test_auto_send_switch_defaults_off_and_can_be_stored(tmp_path, monkeypatch):
     settings.update_settings({"servicehub_auto_send": False})
     again = client.get("/api/settings").json()
     assert again["servicehub_auto_send"] is False
+
+
+def test_servicehub_reads_without_paste_and_still_needs_yes(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
+    monkeypatch.setenv("LOKAAL_AUTO_SERVICEHUB_SSH", "0")
+    from app import servicehub, settings
+    from app.main import app
+
+    item = {
+        "id": "msgmail01",
+        "channel": "mail",
+        "ticket_id": "ticketmail01",
+        "subject": "Printer T-2026-1",
+        "from": "Jan Jansen jan@voorbeeld.nl",
+        "preview": "Printer doet het niet.",
+        "body": "Mail klant: Jan Jansen via jan@voorbeeld.nl\nPrinter doet het niet.",
+        "when": "2026-12-25 10:00:00",
+    }
+
+    monkeypatch.setattr(servicehub, "list_messages", lambda cfg, channel_name, limit=12: {
+        "ok": True,
+        "channel": "mail",
+        "source": "ServiceHub",
+        "items": [item],
+    })
+    monkeypatch.setattr(servicehub, "get_message", lambda cfg, channel_name, item_id: item)
+    monkeypatch.setattr(servicehub, "token_from_settings", lambda cfg=None: "")
+    monkeypatch.setattr(servicehub, "ssh_ready", lambda: False)
+
+    settings.save(settings.load())
+    client = TestClient(app)
+    listed = client.get("/api/servicehub/berichten?channel=mail").json()
+    assert listed["source"] == "ServiceHub"
+    assert listed["items"][0]["id"] == "msgmail01"
+
+    draft = client.post(
+        "/api/servicehub/concept",
+        json={"channel": "mail", "persona": "saskia", "source_id": "msgmail01"},
+    ).json()
+    assert "Mail klant:" in draft["customer"]
+    assert "Printer doet het niet." in draft["customer"]
+    assert draft["needs_yes"] is True
+    assert draft["sent"] is False
+    assert "Saskia" in draft["draft"]
+    assert "Jan Jansen" not in draft["preview"]
+
+    blocked = client.post("/api/servicehub/verstuur", json={"id": draft["id"]})
+    assert blocked.status_code == 400
+
+    client.post("/api/servicehub/akkoord", json={"id": draft["id"], "yes": True})
+    sent = client.post("/api/servicehub/verstuur", json={"id": draft["id"]}).json()
+    assert sent["sent"] is False
+    assert "servicehub.session" in sent["detail"]
+
+
+def test_rick_stays_local_because_servicehub_has_no_rick(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
+    monkeypatch.setenv("LOKAAL_AUTO_SERVICEHUB_SSH", "0")
+    from app import servicehub, settings
+    from app.main import app
+
+    monkeypatch.setattr(servicehub, "token_from_settings", lambda cfg=None: "")
+    settings.save(settings.load())
+    client = TestClient(app)
+    draft = client.post(
+        "/api/servicehub/concept",
+        json={"incoming": "Gesprek: storing bij de klant.", "channel": "call", "persona": "rick"},
+    ).json()
+    assert "Rick" in draft["draft"]
+    client.post("/api/servicehub/akkoord", json={"id": draft["id"], "yes": True})
+    sent = client.post("/api/servicehub/verstuur", json={"id": draft["id"]}).json()
+    assert sent["sent"] is False
+    assert "Rick" in sent["detail"]
+    assert "antwoordnaam" in sent["detail"]
+
+
+def test_missing_read_access_names_the_files(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
+    monkeypatch.setenv("LOKAAL_AUTO_SERVICEHUB_SSH", "0")
+    monkeypatch.delenv("LOKAAL_AUTO_SERVICEHUB_TOKEN", raising=False)
+    from app import servicehub, settings
+
+    settings.save(settings.load())
+    status = servicehub.check(settings.load())
+    assert status["ok"] is False
+    assert "servicehub.token" in status["detail"]
+    assert "id_ed25519_rdm_servicehub" in status["detail"]

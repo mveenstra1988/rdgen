@@ -1197,11 +1197,12 @@ class ServiceHubSearchIn(BaseModel):
 
 
 class ServiceHubDraftIn(BaseModel):
-    incoming: str = Field(min_length=1)
+    incoming: str = ""
     channel: str = "mail"
     persona: str = "saskia"
     draft: str = ""
     subject: str = ""
+    source_id: str = ""
 
 
 class ServiceHubDecideIn(BaseModel):
@@ -1230,6 +1231,16 @@ async def servicehub_search(body: ServiceHubSearchIn):
         raise HTTPException(400, str(exc)) from exc
 
 
+@app.get("/api/servicehub/berichten")
+async def servicehub_messages(channel: str = "mail"):
+    from app import servicehub
+
+    try:
+        return servicehub.list_messages(settings_mod.load(), channel)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @app.post("/api/servicehub/concept")
 async def servicehub_draft(body: ServiceHubDraftIn):
     from app import servicehub
@@ -1242,6 +1253,7 @@ async def servicehub_draft(body: ServiceHubDraftIn):
             persona_name=body.persona,
             draft=body.draft,
             subject=body.subject,
+            source_id=body.source_id,
         )
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(400, str(exc)) from exc

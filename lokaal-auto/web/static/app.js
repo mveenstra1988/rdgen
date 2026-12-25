@@ -2021,6 +2021,26 @@ document.getElementById("look-screen").addEventListener("click", async () => {
 });
 
 let servicehubDraftId = "";
+let servicehubSourceId = "";
+
+function renderServiceHubList(items) {
+  const list = document.getElementById("servicehub-list");
+  list.innerHTML = "";
+  (items || []).forEach((item) => {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ghost";
+    const when = item.when ? item.when + " · " : "";
+    btn.textContent = when + (item.preview || item.subject || item.id);
+    btn.addEventListener("click", () => {
+      servicehubSourceId = item.id || "";
+      document.getElementById("servicehub-incoming").value = [item.subject, item.from, item.preview].filter(Boolean).join("\n");
+    });
+    li.appendChild(btn);
+    list.appendChild(li);
+  });
+}
 
 document.getElementById("servicehub-open").addEventListener("click", async () => {
   const card = document.getElementById("servicehub-card");
@@ -2034,6 +2054,20 @@ document.getElementById("servicehub-open").addEventListener("click", async () =>
   }
 });
 
+document.getElementById("servicehub-load").addEventListener("click", async () => {
+  const msg = document.getElementById("servicehub-msg");
+  try {
+    const channel = document.getElementById("servicehub-channel").value;
+    const data = await api("/api/servicehub/berichten?channel=" + encodeURIComponent(channel));
+    renderServiceHubList(data.items || []);
+    msg.textContent = (data.items || []).length
+      ? "Berichten uit ServiceHub. Kies er een, maak daarna het concept."
+      : "Geen berichten gevonden in ServiceHub voor dit kanaal.";
+  } catch (e) {
+    msg.textContent = e.message;
+  }
+});
+
 document.getElementById("servicehub-draft").addEventListener("click", async () => {
   const msg = document.getElementById("servicehub-msg");
   try {
@@ -2043,6 +2077,7 @@ document.getElementById("servicehub-draft").addEventListener("click", async () =
         incoming: document.getElementById("servicehub-incoming").value,
         channel: document.getElementById("servicehub-channel").value,
         persona: document.getElementById("servicehub-persona").value,
+        source_id: servicehubSourceId,
       }),
     });
     servicehubDraftId = data.id || "";
