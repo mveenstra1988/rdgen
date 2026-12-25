@@ -17,7 +17,28 @@ from app.paths import ensure_tool_path
 SECRETISH = re.compile(r"(?i)(token|secret|password|passwd|api[_-]?key|authorization)\s*[:=]\s*\S+")
 LONG_SECRET = re.compile(r"\b[A-Za-z0-9_\-]{32,}\b")
 SAFE_SSH = re.compile(r"^[A-Za-z0-9._:@%+=,/-]+$")
-BLOCKED = re.compile(r"(^|\s)(sudo|passwd|mkfs|dd\s+if=)\b")
+BLOCKED = re.compile(
+    r"(^|\s)(sudo|passwd|mkfs|dd\s+if=|ssh-keygen|known_hosts|StrictHostKeyChecking\s*=\s*no)\b",
+    re.I,
+)
+GITHUB_MCP = Path(
+    "/Applications/AI tools/Claude.app/Contents/Resources/app.asar.unpacked/resources/github-mcp/github-mcp-server"
+)
+OFFICE_MCP_DIR = Path(
+    "/Applications/AI tools/Claude.app/Contents/Resources/app.asar.unpacked/resources/office365-mcp"
+)
+COMPUTER_USE_BIN = (
+    Path.home()
+    / ".codex"
+    / "computer-use"
+    / "Codex Computer Use.app"
+    / "Contents"
+    / "SharedSupport"
+    / "SkyComputerUseClient.app"
+    / "Contents"
+    / "MacOS"
+    / "SkyComputerUseClient"
+)
 
 
 def _which(names: list[str]) -> str:
@@ -49,16 +70,17 @@ def cli_inventory() -> list[dict[str, Any]]:
     for key, (label, bins, login) in labels.items():
         item = status.get(key) or {}
         binary = _which(bins)
+        detail = str(item.get("detail") or ("gevonden" if binary else "niet gevonden"))
+        ready = bool(item.get("available") or item.get("ready"))
+        if binary and not ready and login not in detail:
+            detail = detail + ". Log in met " + login
         rows.append(
             {
                 "id": key,
                 "name": label,
                 "present": bool(binary),
-                "ready": bool(item.get("available") or item.get("ready")),
-                "detail": (
-                    str(item.get("detail") or ("gevonden" if binary else "niet gevonden"))
-                    + ("" if (item.get("available") or item.get("ready") or not binary) else ". Log in met " + login)
-                ),
+                "ready": ready,
+                "detail": detail,
                 "login": login,
             }
         )
@@ -135,11 +157,100 @@ def _public_server(name: str, source: str, spec: dict[str, Any]) -> dict[str, An
     }
 
 
+def _disabled(spec: dict[str, Any]) -> bool:
+    value = spec.get("enabled")
+    if value is False:
+        return True
+    if isinstance(value, str) and value.strip().lower() in {"false", "0", "no", "off"}:
+        return True
+    return False
+
+
+def _office_command() -> tuple[str, list[str]]:
+    if not OFFICE_MCP_DIR.is_dir():
+        return "", []
+    for name in ("office365-mcp-server", "office365-mcp", "server", "index.js", "mcp.js"):
+        path = OFFICE_MCP_DIR / name
+        if path.is_file() and (os.access(path, os.X_OK) or path.suffix == ".js"):
+            if path.suffix == ".js":
+                node = shutil.which("node") or ""
+                return (node, [str(path)]) if node else ("", [])
+            return str(path), []
+    return "", []
+
+
+def _enabled_codex_plugins() -> set[str]:
+    path = Path.home() / ".codex" / "config.toml"
+    enabled: set[str] = set()
+    if not path.is_file():
+        return enabled
+    current = ""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return enabled
+    for line in lines:
+        raw = line.strip()
+        if raw.startswith('[plugins."') and raw.endswith('"]') and ".mcp_servers." not in raw:
+            current = raw[len('[plugins."') : -2]
+            continue
+        if current and raw.startswith("enabled"):
+            if raw.split("=", 1)[-1].strip().lower() == "true":
+                enabled.add(current)
+            current = ""
+    return enabled
+
+
+def _plugin_mcp(found: dict[str, dict[str, Any]]) -> None:
+    cache = Path.home() / ".codex" / "plugins" / "cache"
+    enabled = _enabled_codex_plugins()
+    if not cache.is_dir():
+        return
+    for mcp_path in cache.rglob(".mcp.json"):
+        plugin_name = mcp_path.parents[1].name if len(mcp_path.parents) >= 2 else ""
+        market_plugin = ""
+        for item in enabled:
+            if item.split("@", 1)[0] == plugin_name:
+                market_plugin = item
+                break
+        if not market_plugin:
+            continue
+        try:
+            data = json.loads(mcp_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        servers = data.get("mcpServers") if isinstance(data, dict) else None
+        if not isinstance(servers, dict):
+            continue
+        for name, spec in servers.items():
+            if not isinstance(spec, dict) or _disabled(spec) or str(name) in found:
+                continue
+            command = str(spec.get("command") or "")
+            cwd = str(spec.get("cwd") or "")
+            if cwd in {".", ""}:
+                spec = {**spec, "cwd": str(mcp_path.parent)}
+            elif cwd and not Path(cwd).is_absolute():
+                spec = {**spec, "cwd": str((mcp_path.parent / cwd).resolve())}
+            if command and not command.startswith("/") and command not in {"node", "python3", "python"}:
+                candidate = (mcp_path.parent / command).resolve()
+                if candidate.exists():
+                    spec = {**spec, "command": str(candidate)}
+            found[str(name)] = {**spec, "_source": "chatgpt-plugin"}
+    if "computer-use@openai-bundled" in enabled and COMPUTER_USE_BIN.is_file() and "computer-use" not in found:
+        found["computer-use"] = {
+            "command": str(COMPUTER_USE_BIN),
+            "args": ["mcp"],
+            "cwd": str(Path.home() / ".codex" / "computer-use"),
+            "_source": "chatgpt-plugin",
+        }
+
+
 def _raw_servers(workspace: str = "") -> dict[str, dict[str, Any]]:
     found: dict[str, dict[str, Any]] = {}
     files = [
         (Path.home() / ".cursor" / "mcp.json", "cursor"),
         (Path.home() / ".claude.json", "claude"),
+        (Path.home() / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json", "claude-app"),
     ]
     if workspace:
         files.append((Path(workspace).expanduser() / ".cursor" / "mcp.json", "werkmap"))
@@ -154,7 +265,7 @@ def _raw_servers(workspace: str = "") -> dict[str, dict[str, Any]]:
         if not isinstance(servers, dict):
             continue
         for name, spec in servers.items():
-            if isinstance(spec, dict) and name not in found:
+            if isinstance(spec, dict) and name not in found and not _disabled(spec):
                 found[str(name)] = {**spec, "_source": source}
     toml = Path.home() / ".codex" / "config.toml"
     if toml.is_file():
@@ -162,7 +273,7 @@ def _raw_servers(workspace: str = "") -> dict[str, dict[str, Any]]:
         spec: dict[str, Any] = {}
         def flush() -> None:
             nonlocal spec, current
-            if current and current not in found:
+            if current and current not in found and not _disabled(spec):
                 found[current] = {**spec, "_source": "chatgpt"}
             spec = {}
             current = ""
@@ -184,12 +295,20 @@ def _raw_servers(workspace: str = "") -> dict[str, dict[str, Any]]:
             key, value = raw.split("=", 1)
             key = key.strip()
             value = value.strip().strip('"').strip("'")
-            if key in {"command", "url"}:
+            if key in {"command", "url", "cwd"}:
                 spec[key] = value
             elif key == "args":
                 spec["args"] = re.findall(r'"([^"]*)"', line)
+            elif key == "enabled":
+                spec["enabled"] = value.lower() == "true"
         flush()
-    return found
+    _plugin_mcp(found)
+    if GITHUB_MCP.is_file() and os.access(GITHUB_MCP, os.X_OK) and "github" not in found:
+        found["github"] = {"command": str(GITHUB_MCP), "args": ["stdio"], "_source": "claude-app"}
+    office_cmd, office_args = _office_command()
+    if office_cmd and "office365" not in found:
+        found["office365"] = {"command": office_cmd, "args": office_args, "_source": "claude-app"}
+    return {name: spec for name, spec in found.items() if not _disabled(spec)}
 
 
 def mcp_servers(workspace: str = "") -> list[dict[str, Any]]:
@@ -291,15 +410,22 @@ def _rpc_stdio(spec: dict[str, Any], method: str, params: dict[str, Any] | None 
     if isinstance(extra, dict):
         for key, value in extra.items():
             env[str(key)] = str(value)
-    proc = subprocess.Popen(
-        [command, *args],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        env=env,
-        text=True,
-        bufsize=1,
-    )
+    cwd = str(spec.get("cwd") or "") or None
+    try:
+        proc = subprocess.Popen(
+            [command, *args],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+            cwd=cwd,
+            text=True,
+            bufsize=1,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError("MCP-startbestand ontbreekt: " + Path(command).name) from exc
+    except OSError as exc:
+        raise RuntimeError("MCP-server kon niet starten.") from exc
     assert proc.stdin and proc.stdout
     newline = {"value": True}
 
@@ -333,8 +459,9 @@ def _rpc_stdio(spec: dict[str, Any], method: str, params: dict[str, Any] | None 
                 [command, *args],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
                 env=env,
+                cwd=cwd,
                 text=True,
                 bufsize=1,
             )
@@ -346,6 +473,21 @@ def _rpc_stdio(spec: dict[str, Any], method: str, params: dict[str, Any] | None 
         send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         send({"jsonrpc": "2.0", "id": 2, "method": method, "params": params or {}})
         reply = _stdio_read(proc, 2, deadline)
+    except RuntimeError as exc:
+        err = ""
+        _stop_proc(proc)
+        try:
+            if proc.stderr:
+                err = redact((proc.stderr.read() or "")[:400])
+        except Exception:
+            err = ""
+        low = err.lower()
+        if "authentication required" in low or "gh auth" in low:
+            raise RuntimeError("MCP-server mist login. Log in met gh auth login.") from exc
+        if err.strip():
+            first = err.strip().splitlines()[0][:180]
+            raise RuntimeError(str(exc) + " " + first) from exc
+        raise
     finally:
         _stop_proc(proc)
     if reply.get("error"):
@@ -372,7 +514,7 @@ def _rpc_http(spec: dict[str, Any], method: str, params: dict[str, Any] | None =
     except httpx.HTTPError as exc:
         raise RuntimeError("MCP-server is niet bereikbaar.") from exc
     if response.status_code >= 400:
-        raise RuntimeError("MCP-server gaf geen bruikbaar antwoord.")
+        raise RuntimeError("MCP-server gaf geen antwoord (" + str(response.status_code) + ").")
     try:
         data = response.json()
     except ValueError as exc:
@@ -391,9 +533,12 @@ def _mcp_rpc(name: str, method: str, params: dict[str, Any] | None = None, works
     spec = servers.get(name)
     if not spec:
         raise RuntimeError("Onbekende MCP-server.")
-    if spec.get("url"):
-        return _rpc_http(spec, method, params)
-    return _rpc_stdio(spec, method, params)
+    try:
+        if spec.get("url"):
+            return _rpc_http(spec, method, params)
+        return _rpc_stdio(spec, method, params)
+    except RuntimeError as exc:
+        raise RuntimeError(name + ": " + str(exc)) from exc
 
 
 def mcp_tools(name: str, workspace: str = "") -> dict[str, Any]:
@@ -446,16 +591,26 @@ def ssh_run(host: str, command: str) -> dict[str, Any]:
     command = (command or "").strip()
     if host not in ssh_hosts():
         raise RuntimeError("Deze SSH-host staat niet in ~/.ssh/config.")
-    if not command or BLOCKED.search(command) or not SAFE_SSH.search(command.split()[0]):
+    if not command or BLOCKED.search(command) or "\n" in command:
         raise RuntimeError("Dit SSH-commando mag niet.")
-    if any(ch in command for ch in [";", "|", "&", "`", "$", ">", "<", "\n"]):
+    if not SAFE_SSH.search(command.split()[0].lstrip("(")):
         raise RuntimeError("Dit SSH-commando mag niet.")
     try:
         proc = subprocess.run(
-            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host, command],
+            [
+                "ssh",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=8",
+                "-o",
+                "UpdateHostKeys=no",
+                host,
+                command,
+            ],
             capture_output=True,
             text=True,
-            timeout=20,
+            timeout=30,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RuntimeError("SSH is niet bereikbaar.") from exc
@@ -492,4 +647,6 @@ def inventory(workspace: str = "") -> dict[str, Any]:
         "needs_login": missing_login,
         "systems": systems,
         "detail": "MCP, SSH, terminal, bestanden en de VIT-systemen op deze Mac zijn beschikbaar. Login doe je zelf met het officiële programma. Ontbrekende geheimen blijven losgekoppeld.",
+        "office365": bool(_office_command()[0]),
+        "github_mcp": GITHUB_MCP.is_file(),
     }

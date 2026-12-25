@@ -1101,7 +1101,7 @@ async def bouw_git(body: BouwIn):
         if body.kind == "commit":
             return bouw.git_commit(_bouw_root(), body.text)
         if body.kind == "push":
-            raise RuntimeError("Push naar internet staat uit. Alles blijft lokaal.")
+            return bouw.git_push(_bouw_root(), body.confirm)
         return bouw.git_status(_bouw_root())
     except RuntimeError as exc:
         raise HTTPException(400, str(exc)) from exc
@@ -1237,8 +1237,8 @@ async def mcp_tools(body: McpToolsIn):
     workspace = (settings_mod.load().get("workspace") or "").strip()
     try:
         return koppelingen.mcp_tools(body.server, workspace)
-    except (RuntimeError, ValueError) as exc:
-        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(400, str(exc)[:240]) from exc
 
 
 @app.post("/api/mcp/call")
@@ -1248,7 +1248,39 @@ async def mcp_call(body: McpCallIn):
     workspace = (settings_mod.load().get("workspace") or "").strip()
     try:
         return koppelingen.mcp_call(body.server, body.tool, body.arguments, workspace)
-    except (RuntimeError, ValueError) as exc:
+    except Exception as exc:
+        raise HTTPException(400, str(exc)[:240]) from exc
+
+
+@app.get("/api/chrome")
+async def chrome_pages():
+    from app import chrome_control
+
+    try:
+        return chrome_control.pages()
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class ChromeIn(BaseModel):
+    tab: str = ""
+    url: str = ""
+    actie: str = "lijst"
+
+
+@app.post("/api/chrome")
+async def chrome_act(body: ChromeIn):
+    from app import chrome_control
+
+    try:
+        if body.actie in {"lees", "read"}:
+            return chrome_control.read_page(body.tab or body.url)
+        if body.actie in {"open", "navigeer"}:
+            if chrome_control.blocked_send(body.url, body.actie):
+                raise RuntimeError("Een klantbericht versturen vraagt eerst ja in ServiceHub. Auto blijft uit.")
+            return chrome_control.open_url(body.url)
+        return chrome_control.pages()
+    except RuntimeError as exc:
         raise HTTPException(400, str(exc)) from exc
 
 
@@ -1275,6 +1307,7 @@ class SystemWorkIn(BaseModel):
     systeem: str = Field(min_length=1)
     actie: str = "status"
     query: str = ""
+    ja: bool = False
 
 
 @app.get("/api/systemen")
@@ -1309,7 +1342,7 @@ async def systemen_werk(body: SystemWorkIn):
     from app import vit_systemen
 
     try:
-        return vit_systemen.work(body.systeem, body.actie, body.query)
+        return vit_systemen.work(body.systeem, body.actie, body.query, yes=body.ja)
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(400, str(exc)) from exc
 

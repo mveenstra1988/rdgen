@@ -89,6 +89,20 @@ def cli_status() -> dict[str, Any]:
             else:
                 ready = True
                 detail = "gevonden"
+            if not ready and name in {"claude", "cursor"}:
+                from app.desktop_login import claude_desktop, cursor_desktop
+
+                desk = claude_desktop() if name == "claude" else cursor_desktop()
+                login = "claude auth login" if name == "claude" else "agent login"
+                app_name = "Claude.app" if name == "claude" else "Cursor.app"
+                if desk.get("logged_in"):
+                    detail = (
+                        app_name
+                        + " is ingelogd, de CLI niet. De app neemt geen desktop-token over. Log in met "
+                        + login
+                    )
+                else:
+                    detail = "niet ingelogd. Log in met " + login
         elif binary and not enabled:
             detail = "uitgezet"
         out[name] = {"available": bool(binary and enabled and ready), "detail": detail, "binary": binary or ""}

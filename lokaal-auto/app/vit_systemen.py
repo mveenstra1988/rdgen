@@ -244,6 +244,14 @@ def catalog() -> list[dict[str, Any]]:
             True,
             "NPM, account claude@veenstrait.nl.",
         ),
+        _item(
+            "sitebeheer",
+            "Sitebeheer",
+            "https://beheer.veenstrait.nl",
+            [],
+            True,
+            "Beheer-app, geen DirectAdmin-gebruiker.",
+        ),
     ]
     if not KLUIS_CLI.is_file() and not Path("/Applications/VIT Kluis.app").is_dir():
         rows[1]["ready"] = False
@@ -311,7 +319,6 @@ def _da_accounts() -> list[dict[str, str]]:
         {"id": "web1-adminmveenstra-embed", "host": "web1", "user": "adminmveenstra", "file": "servicehub-da-embed-adminmveenstra.key"},
         {"id": "web1-adminmaarten", "host": "web1", "user": "adminmaarten", "file": "servicehub-da-adminmaarten.txt"},
         {"id": "web1-adminmaarten-embed", "host": "web1", "user": "adminmaarten", "file": "servicehub-da-embed-adminmaarten.key"},
-        {"id": "web1-sitebeheer", "host": "web1", "user": "sitebeheer", "file": "sitebeheer-da-loginkey.txt"},
         {"id": "vithosting-portaal", "host": "vithosting", "user": "adminmveenstra", "file": "mijn-vithosting-da-klantportaal.key"},
         {"id": "vithosting-admin", "host": "vithosting", "user": "admin", "file": "web1-da-admin.txt"},
         {"id": "vithosting-admin-ssh", "host": "vithosting", "user": "admin", "via": "ssh"},
@@ -322,7 +329,7 @@ def _da_accounts() -> list[dict[str, str]]:
 
 
 def _da_ssh_secret(user: str) -> tuple[str, str]:
-    allowed = {"admin", "sitebeheer", "adminmveenstra", "adminmaarten", "vitoffice"}
+    allowed = {"admin", "adminmveenstra", "adminmaarten", "vitoffice"}
     if user not in allowed:
         return "", ""
     try:
@@ -829,6 +836,10 @@ def status(system_id: str = "") -> dict[str, Any]:
                 info = _gromox()
                 row["login"] = bool(info.get("ok"))
                 row["detail"] = "bereikbaar" if row["login"] else "niet bereikbaar"
+            elif item["id"] == "sitebeheer":
+                info = _sitebeheer()
+                row["login"] = bool(info.get("ok"))
+                row["detail"] = str(info.get("detail") or "beheer-app")
             else:
                 row["login"] = False
         except RuntimeError as exc:
@@ -886,6 +897,12 @@ def search(system_id: str, query: str = "") -> dict[str, Any]:
             except RuntimeError:
                 items = []
         return {"ok": True, "system": sid, "items": items}
+    if sid == "sitebeheer":
+        info = _sitebeheer()
+        items = info.get("items") or []
+        if q:
+            items = [item for item in items if q.lower() in str(item).lower()]
+        return {"ok": True, "system": sid, "items": items[:80], "detail": info.get("detail")}
     if sid == "directadmin":
         names: list[str] = []
         used = ""
@@ -914,18 +931,41 @@ def search(system_id: str, query: str = "") -> dict[str, Any]:
         if not used:
             raise RuntimeError("DirectAdmin is niet ingelogd. Controleer de bestaande DA-bestanden.")
         return {"ok": True, "system": sid, "account": used, "items": names[:80]}
-    raise RuntimeError("Zoeken kan in DirectAdmin, VIT Kluis of VIT Remote Manager.")
+    if sid in {"proxmox", "proxmox-dc", "grafana", "nextcloud", "mailcow", "npm", "unifi", "backup", "gromox"}:
+        return work(sid, "lijst", q)
+    raise RuntimeError("Zoeken kan in DirectAdmin, Sitebeheer, VIT Kluis of VIT Remote Manager.")
 
 
-def work(system_id: str, action: str, query: str = "") -> dict[str, Any]:
+WRITE_ACTIONS = {
+    "start",
+    "stop",
+    "herstart",
+    "snapshot",
+    "wijzig",
+    "aanmaken",
+    "verwijder",
+    "restore",
+    "herstel",
+}
+
+
+def work(system_id: str, action: str, query: str = "", yes: bool = False) -> dict[str, Any]:
     sid = (system_id or "").strip().lower()
     act = (action or "status").strip().lower()
     if _blocked(act) or _blocked(query) or act in {"unlock", "login"} and query:
         raise RuntimeError("Wachtwoorden wijzigen of plakken mag niet.")
+    if "mailbox" in act or "postbuswachtwoord" in act:
+        raise RuntimeError("Postbuswachtwoorden wijzigen mag niet.")
     if act in {"status", "login"}:
         return status(sid)
-    if act in {"zoek", "lijst", "list", "search"}:
+    if act in {"zoek", "search"}:
         return search(sid, query)
+    if act in {"lijst", "list"} or (sid == "directadmin" and act in {"gebruikers", "domeinen"}):
+        return _list_system(sid, query)
+    if act in WRITE_ACTIONS and not yes:
+        raise RuntimeError("Dit werk vraagt eerst ja in de app.")
+    if act in WRITE_ACTIONS:
+        return _write_system(sid, act, query)
     if sid == "directadmin" and act in {"gebruikers", "domeinen"}:
         return search("directadmin", query)
     if sid == "kluis" and act == "item":
@@ -959,6 +999,256 @@ def work(system_id: str, action: str, query: str = "") -> dict[str, Any]:
             "detail": "Verbinding gevonden. Openen met wachtwoord uit de lijst gebeurt niet in dit antwoord.",
         }
     return status(sid)
+
+
+def _sitebeheer() -> dict[str, Any]:
+    httpx = _http()
+    url = "https://beheer.veenstrait.nl"
+    try:
+        login = httpx.get(url + "/login", timeout=8.0, follow_redirects=False)
+    except Exception as exc:
+        raise RuntimeError("Sitebeheer is niet bereikbaar.") from exc
+    detail = "loginpagina " + str(login.status_code)
+    items: list[Any] = []
+    token = _secret("authentik-sitebeheer-beheer-token.txt")
+    mcp_status = None
+    if token:
+        try:
+            mcp = httpx.post(
+                url + "/mcp",
+                headers={"Authorization": "Bearer " + token, "Accept": "application/json", "Content-Type": "application/json"},
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+                timeout=8.0,
+                follow_redirects=False,
+            )
+            mcp_status = mcp.status_code
+        except Exception:
+            mcp_status = 0
+        if mcp_status == 200:
+            detail = "MCP bereikbaar"
+            try:
+                listed = httpx.post(
+                    url + "/mcp",
+                    headers={"Authorization": "Bearer " + token, "Accept": "application/json", "Content-Type": "application/json"},
+                    json={"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "sites_lijst", "arguments": {}}},
+                    timeout=10.0,
+                )
+                payload = listed.json() if listed.status_code < 400 else {}
+                items = payload.get("result") or []
+            except Exception:
+                items = []
+        elif mcp_status:
+            detail = "beheer-app bereikbaar, MCP gaf " + str(mcp_status)
+    try:
+        from app.chrome_control import pages
+
+        hosts = [str(item.get("host") or "") for item in (pages().get("pages") or [])]
+        if "beheer.veenstrait.nl" in hosts:
+            detail += ". Chrome-tab open"
+    except Exception:
+        pass
+    return {
+        "ok": login.status_code < 500,
+        "url": url,
+        "detail": detail,
+        "mcp_status": mcp_status,
+        "items": _clean(items) if isinstance(items, list) else [],
+        "soort": "beheer-app",
+    }
+
+
+def _pve_session(kind: str) -> tuple[str, dict[str, str]]:
+    info = _pve(kind)
+    host = str(info.get("host") or "")
+    tokens = _pve_tokens(kind)
+    if not host or not tokens:
+        raise RuntimeError("Proxmox is niet ingelogd.")
+    token_id, secret = tokens[0]
+    return host, {"Authorization": f"PVEAPIToken={token_id}={secret}"}
+
+
+def _list_system(sid: str, query: str = "") -> dict[str, Any]:
+    q = (query or "").strip().lower()
+    if sid in {"directadmin", "kluis", "remote", "sitebeheer"}:
+        return search(sid, query)
+    httpx = _http()
+    items: list[Any] = []
+    if sid in {"proxmox", "proxmox-dc"}:
+        host, headers = _pve_session(sid)
+        info = _pve(sid)
+        for node in info.get("nodes") or []:
+            for kind in ("qemu", "lxc"):
+                response = httpx.get(
+                    host.rstrip("/") + f"/api2/json/nodes/{node}/{kind}",
+                    headers=headers,
+                    timeout=12.0,
+                    verify=False,
+                )
+                if response.status_code >= 400:
+                    continue
+                try:
+                    rows = response.json().get("data") or []
+                except ValueError:
+                    rows = []
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+                    items.append(
+                        {
+                            "node": node,
+                            "kind": kind,
+                            "vmid": row.get("vmid"),
+                            "name": row.get("name"),
+                            "status": row.get("status"),
+                        }
+                    )
+    elif sid == "grafana":
+        secret = _secret("grafana-admin.txt")
+        response = httpx.get(
+            "https://grafana.vitwerkplek.nl/api/search",
+            auth=("admin", secret),
+            timeout=10.0,
+            verify=False,
+        )
+        if response.status_code >= 400:
+            raise RuntimeError("Grafana weigerde de bestaande login.")
+        try:
+            for row in response.json() or []:
+                if isinstance(row, dict):
+                    items.append({"title": row.get("title"), "uid": row.get("uid"), "type": row.get("type")})
+        except ValueError:
+            items = []
+    elif sid == "mailcow":
+        env = _ops()
+        url = (env.get("MAILCOW_URL") or "https://mail.vitwerkplek.nl").rstrip("/")
+        secret = _secret("mailcow-api-key.txt")
+        response = httpx.get(url + "/api/v1/get/domain/all", headers={"X-API-Key": secret}, timeout=12.0, verify=False)
+        if response.status_code >= 400:
+            raise RuntimeError("Mailcow weigerde de bestaande sleutel.")
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = []
+        if isinstance(payload, list):
+            for row in payload:
+                if isinstance(row, dict):
+                    items.append({"domain": row.get("domain_name") or row.get("domain"), "active": row.get("active")})
+    elif sid == "npm":
+        secret = _secret("npm-claude.txt")
+        login = httpx.post(
+            "http://10.20.60.1:81/api/tokens",
+            json={"identity": "claude@veenstrait.nl", "secret": secret},
+            timeout=12.0,
+        )
+        if login.status_code >= 400:
+            raise RuntimeError("Nginx Proxy Manager weigerde de bestaande login.")
+        token = ""
+        try:
+            token = str((login.json() or {}).get("token") or "")
+        except ValueError:
+            token = ""
+        response = httpx.get(
+            "http://10.20.60.1:81/api/nginx/proxy-hosts",
+            headers={"Authorization": "Bearer " + token},
+            timeout=12.0,
+        )
+        try:
+            for row in response.json() or []:
+                if isinstance(row, dict):
+                    items.append({"id": row.get("id"), "domains": row.get("domain_names"), "enabled": row.get("enabled")})
+        except ValueError:
+            items = []
+    elif sid == "nextcloud":
+        env = _ops()
+        url = (env.get("NEXTCLOUD_URL") or "https://cloud.vitwerkplek.nl").rstrip("/")
+        user = env.get("NEXTCLOUD_USER") or "svc-websites"
+        secret = _secret("nextcloud-svc-websites-apptoken.txt") or _secret("nextcloud-svc-websites.txt")
+        response = httpx.request(
+            "PROPFIND",
+            url + f"/remote.php/dav/files/{user}/",
+            auth=(user, secret),
+            headers={"Depth": "1"},
+            timeout=12.0,
+            verify=False,
+        )
+        if response.status_code >= 400:
+            raise RuntimeError("Nextcloud weigerde de bestaande login.")
+        names = re_findall_href(response.text or "")
+        items = [{"name": name} for name in names]
+    elif sid == "backup":
+        info = _backup()
+        url = str(info.get("url") or "https://10.20.1.186:8007")
+        headers_try = _backup_headers()
+        for headers in headers_try:
+            response = httpx.get(url + "/api2/json/admin/datastore", headers=headers, timeout=10.0, verify=False)
+            if response.status_code >= 400:
+                continue
+            try:
+                for row in response.json().get("data") or []:
+                    if isinstance(row, dict):
+                        items.append({"store": row.get("store"), "comment": row.get("comment")})
+            except ValueError:
+                items = []
+            break
+    elif sid == "unifi":
+        info = _unifi()
+        items = [{"user": info.get("user"), "url": info.get("url")}]
+        env = _ops()
+        url = (env.get("UNIFI_URL") or "https://10.20.1.40:11443").rstrip("/")
+        user = env.get("UNIFI_USER") or "vit-sync"
+        secret = _secret("unifi-os-sync.txt") or _secret("unifi-os-admin.txt")
+        login = httpx.post(url + "/api/auth/login", json={"username": user, "password": secret}, timeout=12.0, verify=False)
+        if login.status_code < 400:
+            devices = httpx.get(url + "/proxy/network/api/s/default/stat/device", cookies=login.cookies, timeout=12.0, verify=False)
+            try:
+                for row in (devices.json() or {}).get("data") or []:
+                    if isinstance(row, dict):
+                        items.append({"name": row.get("name"), "model": row.get("model"), "state": row.get("state")})
+            except ValueError:
+                pass
+    elif sid == "gromox":
+        info = _gromox()
+        items = [info]
+    else:
+        return status(sid)
+    if q:
+        items = [item for item in items if q in str(item).lower()]
+    return {"ok": True, "system": sid, "items": _clean(items)[:80]}
+
+
+def re_findall_href(text: str) -> list[str]:
+    import re
+
+    names = []
+    for href in re.findall(r"<d:href>([^<]+)</d:href>", text or "", flags=re.I):
+        name = href.rstrip("/").split("/")[-1]
+        if name and name not in names:
+            names.append(name)
+    return names[:80]
+
+
+def _write_system(sid: str, act: str, query: str) -> dict[str, Any]:
+    if _blocked(act) or _blocked(query):
+        raise RuntimeError("Wachtwoorden wijzigen mag niet.")
+    if sid in {"proxmox", "proxmox-dc"} and act in {"start", "stop", "herstart"}:
+        parts = (query or "").split()
+        if len(parts) < 2:
+            raise RuntimeError("Geef node en vmid.")
+        node, vmid = parts[0], parts[1]
+        kind = parts[2] if len(parts) > 2 else "qemu"
+        host, headers = _pve_session(sid)
+        mapping = {"start": "start", "stop": "stop", "herstart": "reboot"}
+        httpx = _http()
+        response = httpx.post(
+            host.rstrip("/") + f"/api2/json/nodes/{node}/{kind}/{vmid}/status/{mapping[act]}",
+            headers=headers,
+            timeout=15.0,
+            verify=False,
+        )
+        if response.status_code >= 400:
+            raise RuntimeError("Proxmox weigerde deze actie met de bestaande toegang.")
+        return {"ok": True, "system": sid, "actie": act, "node": node, "vmid": vmid}
+    raise RuntimeError("Deze schrijfactie is nog niet beschikbaar voor dit systeem.")
 
 
 def summary() -> str:

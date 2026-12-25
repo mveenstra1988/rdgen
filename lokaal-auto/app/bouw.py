@@ -262,7 +262,7 @@ def keep(snap_id: str = "") -> dict[str, Any]:
 
 def _git(root: Path, *args: str) -> str:
     if args and args[0] == "push":
-        raise RuntimeError("Push naar internet staat uit. Alles blijft lokaal.")
+        raise RuntimeError("Push naar internet staat uit tot je ja zegt in de app.")
     proc = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=20)
     out = ((proc.stdout or "") + (proc.stderr or "")).strip()
     if proc.returncode != 0:
@@ -320,6 +320,23 @@ def git_commit(raw: str, message: str) -> dict[str, Any]:
         raise RuntimeError(out or "Commit lukte niet.")
     note("Lokaal gecommit.")
     return git_status(raw)
+
+
+def git_push(raw: str, confirm: bool = False) -> dict[str, Any]:
+    if not confirm:
+        raise RuntimeError("Push naar internet staat uit tot je ja zegt in de app.")
+    root = _root(raw)
+    proc = subprocess.run(
+        ["git", "-C", str(root), "push"],
+        capture_output=True,
+        text=True,
+        timeout=40,
+    )
+    out = ((proc.stdout or "") + (proc.stderr or "")).strip()
+    if proc.returncode != 0:
+        raise RuntimeError(out or "Push lukte niet.")
+    note("Push uitgevoerd na ja.")
+    return {"ok": True, "text": out or "Push klaar."}
 
 
 def _brand_css(brand: dict[str, Any]) -> str:

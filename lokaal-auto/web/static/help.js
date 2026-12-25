@@ -47,7 +47,7 @@ const HELP = [
   {
     id: "help-koppelingen",
     title: "Koppelingen",
-    body: "VIT AI system gebruikt dezelfde soorten koppelingen als Claude, ChatGPT en Cursor. MCP-servers komen uit de bestaande instellingen van die programma's. SSH gebruikt alleen hosts uit ~/.ssh/config. Terminal en bestanden blijven in de werkmap. DirectAdmin, VIT Kluis, VIT Remote Manager en de andere VIT-systemen gebruiken de geheimen die al op deze Mac staan. Ontbreekt een bestand, dan blijft dat systeem losgekoppeld. /mcp, /ssh, /koppelingen en /systemen tonen wat er klaarstaat. Login doe je zelf met claude, codex, agent, agy of grok login. Er worden geen sleutels getoond. Wachtwoorden worden niet gewijzigd.",
+    body: "VIT AI system gebruikt dezelfde soorten koppelingen als Claude, ChatGPT en Cursor. MCP-servers komen uit de bestaande instellingen van die programma's. SSH gebruikt alleen hosts uit ~/.ssh/config. Terminal en bestanden blijven in de werkmap. DirectAdmin, VIT Kluis, VIT Remote Manager en de andere VIT-systemen gebruiken de geheimen die al op deze Mac staan. Ontbreekt een bestand, dan blijft dat systeem losgekoppeld. /mcp, /ssh, /koppelingen en /systemen tonen wat er klaarstaat. Login doe je zelf met claude auth login, agent login, agy login of grok login. Sitebeheer is de beheer-app. Er worden geen sleutels getoond. Wachtwoorden worden niet gewijzigd.",
   },
   {
     id: "help-accounts",

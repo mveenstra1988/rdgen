@@ -12,6 +12,22 @@ from app.paths import settings_path
 PROVIDERS = ("openai", "anthropic", "cursor", "gemini", "openai_compat")
 
 
+def default_workspace() -> str:
+    if os.environ.get("LOKAAL_AUTO_HOME", "").strip() or os.environ.get("PYTEST_CURRENT_TEST"):
+        return ""
+    from pathlib import Path
+
+    for path in (
+        Path("/Users/mveenstra/AI-projecten"),
+        Path("/Users/mveenstra/AI-projecten/rdgen"),
+        Path.home() / "AI-projecten",
+        Path.home(),
+    ):
+        if path.is_dir():
+            return str(path)
+    return ""
+
+
 def _default() -> dict[str, Any]:
     return {
         "lmstudio_url": "http://127.0.0.1:1234/v1",
@@ -23,6 +39,7 @@ def _default() -> dict[str, Any]:
         "subscriptions": [],
         "use_cli": {"claude": True, "codex": True, "cursor": True, "gemini": True, "grok": True},
         "workspace": "",
+        "workspace_defaulted": False,
         "instructions": "",
         "custom_style": "",
         "memory_on": True,
@@ -52,6 +69,16 @@ def load() -> dict[str, Any]:
                 data["use_cli"] = _default()["use_cli"]
             for name in ("claude", "codex", "cursor", "gemini", "grok"):
                 data["use_cli"].setdefault(name, True)
+    if not str(data.get("workspace") or "").strip():
+        chosen = default_workspace()
+        if chosen:
+            data["workspace"] = chosen
+            data["workspace_defaulted"] = True
+            if path.is_file() or not os.environ.get("LOKAAL_AUTO_HOME", "").strip():
+                try:
+                    save(data)
+                except OSError:
+                    pass
     return data
 
 
@@ -80,6 +107,11 @@ def public_settings() -> dict[str, Any]:
         "pin_set": bool(data.get("pin_hash")),
         "use_cli": data["use_cli"],
         "workspace": data.get("workspace") or "",
+        "workspace_note": (
+            "Werkmap stond leeg. Nu: " + str(data.get("workspace") or "")
+            if data.get("workspace_defaulted")
+            else ""
+        ),
         "instructions": data.get("instructions") or "",
         "custom_style": data.get("custom_style") or "",
         "accounts": [],
@@ -168,6 +200,7 @@ def update_settings(payload: dict[str, Any]) -> dict[str, Any]:
     data = load()
     if "workspace" in payload:
         data["workspace"] = str(payload.get("workspace") or "").strip()
+        data["workspace_defaulted"] = False
     if "instructions" in payload:
         data["instructions"] = str(payload.get("instructions") or "").strip()[:4000]
     if "custom_style" in payload:

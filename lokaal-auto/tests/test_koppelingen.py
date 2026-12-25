@@ -67,8 +67,24 @@ def test_ssh_rejects_unknown_host_and_shell_meta(tmp_path, monkeypatch):
     monkeypatch.setattr(koppelingen, "ssh_hosts", lambda: ["pve"])
     bad_host = client.post("/api/ssh", json={"host": "evil.example", "command": "hostname"})
     assert bad_host.status_code == 400
-    bad_cmd = client.post("/api/ssh", json={"host": "pve", "command": "hostname; id"})
+    bad_cmd = client.post("/api/ssh", json={"host": "pve", "command": "sudo hostname"})
     assert bad_cmd.status_code == 400
+    seen = {}
+
+    def fake_run(argv, capture_output=True, text=True, timeout=30):
+        seen["argv"] = argv
+
+        class Result:
+            returncode = 0
+            stdout = "pve"
+            stderr = ""
+
+        return Result()
+
+    monkeypatch.setattr(koppelingen.subprocess, "run", fake_run)
+    piped = koppelingen.ssh_run("pve", "hostname | cut -d. -f1")
+    assert piped["ok"] is True
+    assert "UpdateHostKeys=no" in seen["argv"]
 
 
 def test_mcp_tools_and_call_can_be_invoked(tmp_path, monkeypatch):

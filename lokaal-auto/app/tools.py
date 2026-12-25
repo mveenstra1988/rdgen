@@ -28,10 +28,14 @@ TOOL vit_lijst {}
 TOOL vit_status {"systeem":"directadmin"}
 TOOL vit_zoek {"systeem":"kluis","query":"zoekterm"}
 TOOL vit_werk {"systeem":"remote","actie":"lijst","query":""}
+TOOL chrome_lijst {}
+TOOL chrome_lees {"tab":"servicehub"}
+TOOL chrome_open {"url":"https://beheer.veenstrait.nl"}
 TOOL remember {"text":"wat onthouden moet worden"}
 Na de tooluitslag ga je verder. Als je klaar bent, antwoord je zonder TOOL-regel.
 Blijf binnen de werkmap. Gebruik geen sudo. MCP, SSH en terminal gebruiken de bestaande koppelingen op deze Mac.
-VIT-systemen: DirectAdmin, VIT Kluis, VIT Remote Manager en de andere bekende systemen. Toon nooit een wachtwoord. Wijzig nooit een wachtwoord.
+Chrome gebruikt de bestaande sessie op poort 9222. Verstuur geen klantbericht. Auto-versturen blijft uit.
+VIT-systemen: DirectAdmin, Sitebeheer, VIT Kluis, VIT Remote Manager en de andere bekende systemen. Toon nooit een wachtwoord. Wijzig nooit een wachtwoord. Schrijfacties vragen eerst ja.
 """.strip()
 
 
@@ -138,6 +142,7 @@ def run_tool(root: Path, name: str, payload: dict[str, Any]) -> str:
                 str(payload.get("systeem") or payload.get("system") or ""),
                 str(payload.get("actie") or payload.get("action") or "status"),
                 str(payload.get("query") or ""),
+                yes=bool(payload.get("ja") or payload.get("yes")),
             )
             return json.dumps(data, ensure_ascii=False)[:8000]
         except RuntimeError as exc:
@@ -165,6 +170,22 @@ def run_tool(root: Path, name: str, payload: dict[str, Any]) -> str:
                 return str(data.get("text") or "")
             data = koppelingen.ssh_run(str(payload.get("host") or ""), str(payload.get("command") or ""))
             return f"exit {data.get('exit')}\n{data.get('text') or ''}"
+        except RuntimeError as exc:
+            return str(exc)
+    if name in {"chrome_lijst", "chrome_lees", "chrome_open"}:
+        from app import chrome_control
+
+        try:
+            if name == "chrome_lijst":
+                data = chrome_control.pages()
+                return json.dumps(data, ensure_ascii=False)[:8000]
+            if name == "chrome_lees":
+                data = chrome_control.read_page(str(payload.get("tab") or payload.get("query") or ""))
+                return json.dumps(data, ensure_ascii=False)[:8000]
+            if chrome_control.blocked_send(str(payload.get("url") or ""), "open"):
+                return "Een klantbericht versturen vraagt eerst ja in ServiceHub. Auto blijft uit."
+            data = chrome_control.open_url(str(payload.get("url") or ""))
+            return json.dumps(data, ensure_ascii=False)[:8000]
         except RuntimeError as exc:
             return str(exc)
     return f"Onbekende tool: {name}"

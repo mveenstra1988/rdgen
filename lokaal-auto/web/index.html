@@ -663,13 +663,24 @@
           <button id="ssh-run" class="ghost" type="button">SSH uitvoeren</button>
         </div>
         <pre id="koppelingen-out" class="output"></pre>
-        <p class="hint">DirectAdmin, VIT Kluis, VIT Remote Manager en de andere VIT-systemen. Bestaande geheimen blijven in hun bestanden. Ontbreekt een bestand, dan blijft dat systeem losgekoppeld.</p>
+        <div class="row">
+          <input id="chrome-tab" placeholder="Chrome-tab, bijvoorbeeld servicehub of clima">
+          <button id="chrome-lijst" class="ghost" type="button">Chrome-tabbladen</button>
+          <button id="chrome-lees" class="ghost" type="button">Tab lezen</button>
+        </div>
+        <p class="hint">DirectAdmin, Sitebeheer, VIT Kluis, VIT Remote Manager en de andere VIT-systemen. Sitebeheer is de beheer-app. Bestaande geheimen blijven in hun bestanden. Ontbreekt een bestand, dan blijft dat systeem losgekoppeld.</p>
         <button id="systemen-refresh" class="ghost" type="button">VIT-systemen controleren</button>
         <pre id="systemen-state" class="output"></pre>
         <div class="row">
           <select id="systeem-id"></select>
           <input id="systeem-zoek" placeholder="Zoeken, bijvoorbeeld een kluisnaam">
           <button id="systeem-zoek-run" class="ghost" type="button">Zoeken</button>
+          <button id="systeem-lijst-run" class="ghost" type="button">Lijst</button>
+        </div>
+        <div class="row">
+          <input id="systeem-actie" placeholder="Actie, bijvoorbeeld start">
+          <label><input id="systeem-ja" type="checkbox"> Ja, voer uit</label>
+          <button id="systeem-werk-run" class="ghost" type="button">Werk uitvoeren</button>
         </div>
         <pre id="systemen-out" class="output"></pre>
       </section>

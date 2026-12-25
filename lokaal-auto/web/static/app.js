@@ -366,6 +366,7 @@ async function refreshStatus() {
     const projectName = document.getElementById("project-pick").selectedOptions[0]?.textContent || "Geen project";
     bits.push(projectName);
     if (settings.workspace) bits.push(settings.workspace.split("/").filter(Boolean).pop());
+    if (settings.workspace_note) bits.push(settings.workspace_note);
     bits.push(bouw.preview && bouw.preview.running ? "Preview aan" : "Preview uit");
   } catch (_) {}
   els.status.textContent = bits.join(" · ");
@@ -2403,6 +2404,8 @@ async function loadKoppelingen() {
     lines.push("MCP: " + ((data.mcp || []).map((item) => item.name).join(", ") || "geen"));
     lines.push("SSH: " + ((data.ssh_hosts || []).slice(0, 12).join(", ") || "geen"));
     if ((data.needs_login || []).length) lines.push("Nog inloggen: " + data.needs_login.join(", "));
+    if (data.github_mcp) lines.push("GitHub MCP: binary aanwezig");
+    lines.push("Office365 MCP: " + (data.office365 ? "startbestand aanwezig" : "geen startbestand"));
     (data.systems || []).forEach((item) => {
       lines.push(item.name + ": " + (item.ready ? "klaar" : "los") + (item.missing && item.missing.length ? " (" + item.missing.join(", ") + ")" : ""));
     });
@@ -2452,6 +2455,27 @@ document.getElementById("mcp-tools").addEventListener("click", async () => {
     out.textContent = e.message;
   }
 });
+document.getElementById("chrome-lijst").addEventListener("click", async () => {
+  const out = document.getElementById("koppelingen-out");
+  try {
+    const data = await api("/api/chrome");
+    out.textContent = (data.pages || []).map((item) => (item.host || "") + (item.path || "")).join("\n") || "Geen tabbladen.";
+  } catch (e) {
+    out.textContent = e.message;
+  }
+});
+document.getElementById("chrome-lees").addEventListener("click", async () => {
+  const out = document.getElementById("koppelingen-out");
+  try {
+    const data = await api("/api/chrome", {
+      method: "POST",
+      body: JSON.stringify({ actie: "lees", tab: document.getElementById("chrome-tab").value }),
+    });
+    out.textContent = (data.host || "") + "\n" + (data.title || "") + "\n" + (data.text || "");
+  } catch (e) {
+    out.textContent = e.message;
+  }
+});
 document.getElementById("ssh-run").addEventListener("click", async () => {
   const out = document.getElementById("koppelingen-out");
   try {
@@ -2493,6 +2517,46 @@ if (systeemZoek) {
       });
       const items = data.items || [];
       out.textContent = items.map((item) => (typeof item === "string" ? item : (item.name || item.id || JSON.stringify(item)))).join("\n") || "Niets gevonden.";
+    } catch (e) {
+      out.textContent = e.message;
+    }
+  });
+}
+const systeemLijst = document.getElementById("systeem-lijst-run");
+if (systeemLijst) {
+  systeemLijst.addEventListener("click", async () => {
+    const out = document.getElementById("systemen-out");
+    try {
+      const data = await api("/api/systemen/werk", {
+        method: "POST",
+        body: JSON.stringify({
+          systeem: document.getElementById("systeem-id").value,
+          actie: "lijst",
+          query: document.getElementById("systeem-zoek").value,
+        }),
+      });
+      const items = data.items || data.systems || [];
+      out.textContent = items.map((item) => (typeof item === "string" ? item : (item.name || item.title || item.domain || item.store || JSON.stringify(item)))).join("\n") || (data.detail || "Niets gevonden.");
+    } catch (e) {
+      out.textContent = e.message;
+    }
+  });
+}
+const systeemWerk = document.getElementById("systeem-werk-run");
+if (systeemWerk) {
+  systeemWerk.addEventListener("click", async () => {
+    const out = document.getElementById("systemen-out");
+    try {
+      const data = await api("/api/systemen/werk", {
+        method: "POST",
+        body: JSON.stringify({
+          systeem: document.getElementById("systeem-id").value,
+          actie: document.getElementById("systeem-actie").value || "status",
+          query: document.getElementById("systeem-zoek").value,
+          ja: document.getElementById("systeem-ja").checked,
+        }),
+      });
+      out.textContent = JSON.stringify(data, null, 2);
     } catch (e) {
       out.textContent = e.message;
     }

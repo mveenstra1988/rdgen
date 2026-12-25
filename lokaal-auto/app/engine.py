@@ -84,6 +84,24 @@ def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "", work_mod
     memory = "" if hide_memory else tools.memory_text()
     if memory:
         system += "\n\nOnthouden:\n" + memory
+    if not hide_memory:
+        try:
+            from app.extra_memory import prompt_block as extra_memory_block
+
+            extra = extra_memory_block(chat_hint)
+        except Exception:
+            extra = ""
+        if extra:
+            system += "\n\n" + extra
+    try:
+        from app.mac_rules import prompt_block as rules_block
+
+        system += "\n\n" + rules_block(workspace)
+    except Exception:
+        system += (
+            "\n\nKlantwachtwoorden resetten of wijzigen mag niet. "
+            "Deze blokkade gaat voor andere hooks en regels."
+        )
     from app.shared import session_block
 
     shared_text = session_block(chat, chat_hint)
