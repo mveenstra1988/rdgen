@@ -70,7 +70,8 @@ RICK_SEND = (
 NO_SESSION = (
     "Goedgekeurd. Er is niets naar de klant gegaan. "
     "Versturen via ServiceHub vraagt een medewerkersessie. "
-    "Die sessie staat niet op deze Mac: ~/.config/lokaal-auto/servicehub.session ontbreekt. "
+    "Die sessie staat niet in ~/.config/lokaal-auto/servicehub.session "
+    "en de Chrome-tab van Claude en Cursor op poort 9222 is niet bruikbaar. "
     "MCP kan zoeken en lezen, maar geen klantantwoord versturen."
 )
 
@@ -335,6 +336,14 @@ def session_from_settings(cfg: dict[str, Any] | None = None) -> str:
     return file.read_text(encoding="utf-8").strip()
 
 
+def session_ready(cfg: dict[str, Any] | None = None) -> bool:
+    if session_from_settings(cfg):
+        return True
+    from app import chrome_cdp
+
+    return chrome_cdp.session_ready()
+
+
 def ssh_enabled() -> bool:
     flag = os.environ.get("LOKAAL_AUTO_SERVICEHUB_SSH", "1").strip().lower()
     return flag not in {"0", "false", "no", "off"}
@@ -360,7 +369,7 @@ def auto_send_on(cfg: dict[str, Any] | None = None) -> bool:
 def public_status(cfg: dict[str, Any]) -> dict[str, Any]:
     token = token_from_settings(cfg)
     auto = auto_send_on(cfg)
-    session = bool(session_from_settings(cfg))
+    session = session_ready(cfg)
     return {
         "url": str(cfg.get("servicehub_url") or DEFAULT_URL),
         "employee": str(cfg.get("servicehub_employee") or "mike@veenstrait.nl"),
@@ -766,7 +775,7 @@ def decide(draft_id: str, yes: bool) -> dict[str, Any]:
 
 def _csrf_and_cookies(cfg: dict[str, Any], session: str) -> tuple[str, str]:
     url = servicehub_url(str(cfg.get("servicehub_url") or DEFAULT_URL))
-    headers = {"Accept": "text/html", "Cookie": "laravel_session=" + session}
+    headers = {"Accept": "text/html", "Cookie": "vit-servicehub-session=" + session}
     try:
         response = httpx.get(url + "/login", headers=headers, timeout=15.0, follow_redirects=True)
     except httpx.HTTPError as exc:
@@ -776,7 +785,7 @@ def _csrf_and_cookies(cfg: dict[str, Any], session: str) -> tuple[str, str]:
     if match:
         token = match.group(1)
     cookies = response.headers.get("set-cookie") or ""
-    cookie = "laravel_session=" + session
+    cookie = "vit-servicehub-session=" + session
     xsrf = ""
     for part in cookies.split(","):
         if "XSRF-TOKEN=" in part:
@@ -787,19 +796,30 @@ def _csrf_and_cookies(cfg: dict[str, Any], session: str) -> tuple[str, str]:
 
 
 def _post_servicehub(cfg: dict[str, Any], path: str, payload: dict[str, Any], session: str) -> httpx.Response:
-    token, cookie = _csrf_and_cookies(cfg, session)
-    url = servicehub_url(str(cfg.get("servicehub_url") or DEFAULT_URL)) + path
-    headers = {
-        "Accept": "application/json",
-        "Cookie": cookie,
-        "X-Requested-With": "XMLHttpRequest",
-    }
-    if token:
-        headers["X-CSRF-TOKEN"] = token
+    if session:
+        token, cookie = _csrf_and_cookies(cfg, session)
+        url = servicehub_url(str(cfg.get("servicehub_url") or DEFAULT_URL)) + path
+        headers = {
+            "Accept": "application/json",
+            "Cookie": cookie,
+            "X-Requested-With": "XMLHttpRequest",
+        }
+        if token:
+            headers["X-CSRF-TOKEN"] = token
+        try:
+            return httpx.post(url, data=payload, headers=headers, timeout=20.0, follow_redirects=False)
+        except httpx.HTTPError as exc:
+            raise RuntimeError("ServiceHub is niet bereikbaar.") from exc
+    from app import chrome_cdp
+
+    class Reply:
+        def __init__(self, status_code: int):
+            self.status_code = status_code
+
     try:
-        return httpx.post(url, data=payload, headers=headers, timeout=20.0, follow_redirects=False)
-    except httpx.HTTPError as exc:
-        raise RuntimeError("ServiceHub is niet bereikbaar.") from exc
+        return Reply(chrome_cdp.post_form(path, payload))  # type: ignore[return-value]
+    except Exception as exc:
+        raise RuntimeError("ServiceHub-tab is niet bereikbaar.") from exc
 
 
 def _try_send(item: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
@@ -809,7 +829,7 @@ def _try_send(item: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
         item["detail"] = "Goedgekeurd. Er is niets naar de klant gegaan. " + RICK_SEND
         return item
     session = session_from_settings(cfg)
-    if not session:
+    if not session and not session_ready(cfg):
         item["sent"] = False
         item["detail"] = NO_SESSION
         return item

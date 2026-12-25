@@ -52,6 +52,14 @@ def test_terminal_runs_in_workspace(tmp_path, monkeypatch):
     assert "lees.txt" in listed["text"]
 
 
+def test_chrome_cdp_stays_off_in_tests(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOKAAL_AUTO_CHROME_CDP", "0")
+    from app import chrome_cdp
+
+    assert chrome_cdp.enabled() is False
+    assert chrome_cdp.session_ready() is False
+
+
 def test_ssh_rejects_unknown_host_and_shell_meta(tmp_path, monkeypatch):
     client = _client(tmp_path, monkeypatch)
     from app import koppelingen

@@ -58,6 +58,7 @@ def _hub():
 def test_servicehub_draft_needs_yes_and_never_sends(tmp_path, monkeypatch):
     monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
     monkeypatch.setenv("LOKAAL_AUTO_SERVICEHUB_SSH", "0")
+    monkeypatch.setenv("LOKAAL_AUTO_CHROME_CDP", "0")
     monkeypatch.delenv("LOKAAL_AUTO_SERVICEHUB_TOKEN", raising=False)
     token = tmp_path / "mcp.token"
     token.write_text("test-mcp\n", encoding="utf-8")
@@ -129,6 +130,7 @@ def test_servicehub_draft_needs_yes_and_never_sends(tmp_path, monkeypatch):
 def test_servicehub_rejects_unknown_host(tmp_path, monkeypatch):
     monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
     monkeypatch.setenv("LOKAAL_AUTO_SERVICEHUB_SSH", "0")
+    monkeypatch.setenv("LOKAAL_AUTO_CHROME_CDP", "0")
     from app.servicehub import servicehub_url
 
     try:
@@ -141,6 +143,7 @@ def test_servicehub_rejects_unknown_host(tmp_path, monkeypatch):
 def test_auto_send_switch_defaults_off_and_can_be_stored(tmp_path, monkeypatch):
     monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
     monkeypatch.setenv("LOKAAL_AUTO_SERVICEHUB_SSH", "0")
+    monkeypatch.setenv("LOKAAL_AUTO_CHROME_CDP", "0")
     from app import settings
     from app.main import app
 
@@ -160,6 +163,7 @@ def test_auto_send_switch_defaults_off_and_can_be_stored(tmp_path, monkeypatch):
 def test_servicehub_reads_without_paste_and_still_needs_yes(tmp_path, monkeypatch):
     monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
     monkeypatch.setenv("LOKAAL_AUTO_SERVICEHUB_SSH", "0")
+    monkeypatch.setenv("LOKAAL_AUTO_CHROME_CDP", "0")
     from app import servicehub, settings
     from app.main import app
 
@@ -213,6 +217,7 @@ def test_servicehub_reads_without_paste_and_still_needs_yes(tmp_path, monkeypatc
 def test_rick_stays_local_because_servicehub_has_no_rick(tmp_path, monkeypatch):
     monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
     monkeypatch.setenv("LOKAAL_AUTO_SERVICEHUB_SSH", "0")
+    monkeypatch.setenv("LOKAAL_AUTO_CHROME_CDP", "0")
     from app import servicehub, settings
     from app.main import app
 
@@ -234,6 +239,7 @@ def test_rick_stays_local_because_servicehub_has_no_rick(tmp_path, monkeypatch):
 def test_missing_read_access_names_the_files(tmp_path, monkeypatch):
     monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path))
     monkeypatch.setenv("LOKAAL_AUTO_SERVICEHUB_SSH", "0")
+    monkeypatch.setenv("LOKAAL_AUTO_CHROME_CDP", "0")
     monkeypatch.delenv("LOKAAL_AUTO_SERVICEHUB_TOKEN", raising=False)
     from app import servicehub, settings
 

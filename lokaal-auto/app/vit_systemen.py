@@ -6,7 +6,7 @@ import json
 import subprocess
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, urlencode
+from urllib.parse import parse_qsl, urlencode, urlparse
 
 from app.koppelingen import redact
 
@@ -305,6 +305,7 @@ def _da_targets() -> dict[str, str]:
 def _da_accounts() -> list[dict[str, str]]:
     return [
         {"id": "web1-admin", "host": "web1", "user": "admin", "file": "web1-da-admin.txt"},
+        {"id": "web1-admin-ssh", "host": "web1", "user": "admin", "via": "ssh"},
         {"id": "web1-vitoffice", "host": "web1", "user": "vitoffice", "file": "web1-da-vitoffice.txt"},
         {"id": "web1-adminmveenstra", "host": "web1", "user": "adminmveenstra", "file": "servicehub-da-adminmveenstra.txt"},
         {"id": "web1-adminmveenstra-embed", "host": "web1", "user": "adminmveenstra", "file": "servicehub-da-embed-adminmveenstra.key"},
@@ -313,25 +314,62 @@ def _da_accounts() -> list[dict[str, str]]:
         {"id": "web1-sitebeheer", "host": "web1", "user": "sitebeheer", "file": "sitebeheer-da-loginkey.txt"},
         {"id": "vithosting-portaal", "host": "vithosting", "user": "adminmveenstra", "file": "mijn-vithosting-da-klantportaal.key"},
         {"id": "vithosting-admin", "host": "vithosting", "user": "admin", "file": "web1-da-admin.txt"},
+        {"id": "vithosting-admin-ssh", "host": "vithosting", "user": "admin", "via": "ssh"},
         {"id": "vithosting-vitoffice", "host": "vithosting", "user": "vitoffice", "file": "web1-da-vitoffice.txt"},
         {"id": "vithosting-adminmveenstra-embed", "host": "vithosting", "user": "adminmveenstra", "file": "servicehub-da-embed-adminmveenstra.key"},
         {"id": "vithosting-adminmaarten", "host": "vithosting", "user": "adminmaarten", "file": "servicehub-da-adminmaarten.txt"},
     ]
 
 
+def _da_ssh_secret(user: str) -> tuple[str, str]:
+    allowed = {"admin", "sitebeheer", "adminmveenstra", "adminmaarten", "vitoffice"}
+    if user not in allowed:
+        return "", ""
+    try:
+        proc = subprocess.run(
+            [
+                "ssh",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=8",
+                "10.20.60.5",
+                "/usr/local/directadmin/directadmin api-url --user=" + user,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "", ""
+    if proc.returncode != 0:
+        return "", ""
+    lines = [line.strip() for line in (proc.stdout or "").splitlines() if line.strip()]
+    parsed = urlparse(lines[-1] if lines else "")
+    return str(parsed.username or ""), str(parsed.password or "")
+
+
+def _da_credentials(account: dict[str, str]) -> tuple[str, str]:
+    if account.get("via") == "ssh":
+        return _da_ssh_secret(account["user"])
+    return account["user"], _secret(account.get("file") or "")
+
+
 def _da_login(account: dict[str, str]) -> dict[str, Any]:
-    missing = _missing(account["file"])
-    if missing:
-        return {"ok": False, "account": account["id"], "missing": missing, "detail": "Losgekoppeld. Ontbreekt: " + missing[0]}
-    secret = _secret(account["file"])
-    if not secret:
-        return {"ok": False, "account": account["id"], "missing": [account["file"]], "detail": "Losgekoppeld. Ontbreekt: " + account["file"]}
+    if account.get("via") != "ssh":
+        missing = _missing(account.get("file") or "")
+        if missing:
+            return {"ok": False, "account": account["id"], "missing": missing, "detail": "Losgekoppeld. Ontbreekt: " + missing[0]}
+    user, secret = _da_credentials(account)
+    if not user or not secret:
+        detail = "login geweigerd" if account.get("via") == "ssh" else "Losgekoppeld. Ontbreekt: " + str(account.get("file") or "")
+        return {"ok": False, "account": account["id"], "detail": detail}
     url = _da_targets().get(account["host"]) or ""
     httpx = _http()
     try:
         response = httpx.get(
             url.rstrip("/") + "/CMD_API_SHOW_USER_CONFIG",
-            auth=(account["user"], secret),
+            auth=(user, secret),
             timeout=12.0,
             verify=False,
         )
@@ -352,13 +390,13 @@ def _da_login(account: dict[str, str]) -> dict[str, Any]:
 def _da_cmd(account: dict[str, str], command: str, extra: dict[str, str] | None = None) -> str:
     if _blocked(command):
         raise RuntimeError("Wachtwoorden wijzigen mag niet.")
-    secret = _secret(account["file"])
+    user, secret = _da_credentials(account)
     url = _da_targets().get(account["host"]) or ""
     query = ("?" + urlencode(extra)) if extra else ""
     httpx = _http()
     response = httpx.get(
         url.rstrip("/") + "/" + command + query,
-        auth=(account["user"], secret),
+        auth=(user, secret),
         timeout=15.0,
         verify=False,
     )
@@ -729,7 +767,11 @@ def status(system_id: str = "") -> dict[str, Any]:
             continue
         try:
             if item["id"] == "directadmin":
-                accounts = [_da_login(account) for account in _da_accounts() if not _missing(account["file"])]
+                accounts = [
+                    _da_login(account)
+                    for account in _da_accounts()
+                    if account.get("via") == "ssh" or not _missing(account.get("file") or "")
+                ]
                 ok_accounts = [acc["account"] for acc in accounts if acc.get("ok")]
                 row["login"] = bool(ok_accounts)
                 row["accounts"] = [{k: acc[k] for k in acc if k != "detail" or True} for acc in accounts]
