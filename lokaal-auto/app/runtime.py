@@ -153,13 +153,30 @@ def _has_model(names: list[str], model: str) -> bool:
     return any(needle in name.lower() for name in names)
 
 
+def _usable_downloads(names: list[str]) -> list[str]:
+    return [name for name in names if "embed" not in name.lower()]
+
+
+def _pick_download(names: list[str], wanted: str, role: str) -> str:
+    if _has_model(names, wanted):
+        return wanted
+    usable = _usable_downloads(names)
+    if role == "code":
+        coded = [name for name in usable if any(tag in name.lower() for tag in ("code", "coder", "qwen"))]
+        if coded:
+            return coded[0]
+    return usable[0] if usable else ""
+
+
 async def load_role(role: str) -> dict[str, Any]:
     rec = recommend()
     target = rec["code"] if role == "code" else rec["chat"]
     await start_server()
     names = await downloaded()
-    if not _has_model(names, target["model"]):
+    chosen = _pick_download(names, target["model"], role)
+    if not chosen:
         return {"ok": False, "detail": f"{target['label']} is nog niet gedownload.", "need_download": True}
+    target = {**target, "model": chosen, "label": chosen.split("/")[-1]}
     if not rec["load_both"]:
         await _run(["unload", "--all"], timeout=20)
         _loaded.clear()
@@ -195,9 +212,9 @@ async def warm() -> None:
     await start_server()
     names = await downloaded()
     rec = recommend()
-    if _has_model(names, rec["chat"]["model"]):
+    if _pick_download(names, rec["chat"]["model"], "chat"):
         await load_role("chat")
-    if rec["load_both"] and _has_model(names, rec["code"]["model"]):
+    if rec["load_both"] and _pick_download(names, rec["code"]["model"], "code"):
         await load_role("code")
 
 

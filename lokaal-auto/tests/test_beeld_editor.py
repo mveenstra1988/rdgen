@@ -5,12 +5,19 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 
-def _client(tmp_path, monkeypatch, workspace: Path) -> TestClient:
+def _client(tmp_path, monkeypatch, workspace: Path, use_cli: dict | None = None) -> TestClient:
     monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path / "config"))
-    from app import settings
+    from app import providers, settings
     from app.main import app
 
-    settings.update_settings({"workspace": str(workspace)})
+    settings.update_settings(
+        {
+            "workspace": str(workspace),
+            "use_cli": use_cli
+            or {"claude": False, "codex": False, "cursor": False, "gemini": False, "grok": False},
+        }
+    )
+    providers.clear_catalog_cache()
     return TestClient(app)
 
 
@@ -56,7 +63,12 @@ def test_subscription_image_uses_agy_when_present(tmp_path, monkeypatch):
     )
     stub.chmod(0o755)
     monkeypatch.setenv("PATH", str(bindir) + os.pathsep + os.environ.get("PATH", ""))
-    client = _client(tmp_path, monkeypatch, workspace)
+    client = _client(
+        tmp_path,
+        monkeypatch,
+        workspace,
+        {"claude": False, "codex": False, "cursor": False, "gemini": True, "grok": False},
+    )
     image = client.post("/api/image", json={"prompt": "Een groene tegel"})
     assert image.status_code == 200
     body = image.json()

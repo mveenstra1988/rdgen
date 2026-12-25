@@ -177,6 +177,13 @@ def read_screen() -> dict[str, Any]:
             "text": "",
             "detail": "Het scherm kon niet worden gelezen. Op de Mac gebruikt de app een lokale schermafbeelding.",
         }
+    if _shot_blank(shot):
+        return {
+            "ok": False,
+            "title": title,
+            "text": "",
+            "detail": "Het scherm is zwart. Ontgrendel de Mac of geef Schermopname-toegang, en probeer Kijk mee opnieuw.",
+        }
     text = _ocr(shot)
     return {
         "ok": True,
@@ -185,6 +192,17 @@ def read_screen() -> dict[str, Any]:
         "url": "/api/screen/shot",
         "detail": "Scherm lokaal gelezen.",
     }
+
+
+def _shot_blank(path: Path) -> bool:
+    try:
+        from PIL import Image
+
+        image = Image.open(path).convert("RGB")
+        extrema = image.getextrema()
+        return all(high <= 8 for _low, high in extrema)
+    except Exception:
+        return False
 
 
 def screen_shot() -> Path:
@@ -229,15 +247,31 @@ def _capture(dest: Path) -> bool:
     return False
 
 
-def _ocr(path: Path) -> str:
+def ocr_text(path: Path, limit: int = 8000) -> str:
     binary = shutil.which("tesseract")
     if not binary:
         return ""
-    try:
-        proc = subprocess.run([binary, str(path), "stdout", "-l", "nld+eng"], capture_output=True, text=True, timeout=20)
-    except Exception:
-        return ""
-    return (proc.stdout or "").strip()
+    last = ""
+    for lang in ("nld+eng", "eng"):
+        try:
+            proc = subprocess.run(
+                [binary, str(path), "stdout", "-l", lang],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+        except Exception:
+            continue
+        text = (proc.stdout or "").strip()
+        if text:
+            last = text
+        if proc.returncode == 0 and text:
+            return text[:limit]
+    return last[:limit]
+
+
+def _ocr(path: Path) -> str:
+    return ocr_text(path, 4000)
 
 
 def delivery(raw: str, project: dict[str, Any] | None = None, shots: bool = True) -> dict[str, Any]:

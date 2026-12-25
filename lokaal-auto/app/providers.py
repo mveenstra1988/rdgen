@@ -47,12 +47,12 @@ def cli_status() -> dict[str, Any]:
     use = cfg.get("use_cli") or {}
     out = {}
     specs = {
-        "claude": (["claude"], None),
+        "claude": (["claude"], ["auth", "status"]),
         "codex": (["codex"], ["login", "status"]),
         "cursor": (["agent", "cursor-agent"], ["status"]),
         "gemini": (["gemini"], None),
-        "antigravity": (["agy"], None),
-        "grok": (["grok"], None),
+        "antigravity": (["agy"], ["login", "--status"]),
+        "grok": (["grok"], ["status"]),
     }
     for name, (bins, status_args) in specs.items():
         binary = _cli_bin(bins)
@@ -67,9 +67,16 @@ def cli_status() -> dict[str, Any]:
                         [binary, *status_args],
                         capture_output=True,
                         text=True,
-                        timeout=2,
+                        timeout=6,
                     )
-                    ready = proc.returncode == 0
+                    if name == "claude":
+                        try:
+                            payload = json.loads(proc.stdout or "")
+                            ready = bool(payload.get("loggedIn"))
+                        except json.JSONDecodeError:
+                            ready = proc.returncode == 0
+                    else:
+                        ready = proc.returncode == 0
                     detail = "ingelogd" if ready else "niet ingelogd"
                 except Exception:
                     detail = "status onbekend"
@@ -598,10 +605,9 @@ async def _run_cli(
             binary,
             "exec",
             "--ephemeral",
+            "--skip-git-repo-check",
             "--sandbox",
             "workspace-write" if agent else "read-only",
-            "--ask-for-approval",
-            "never" if agent else "on-request",
         ]
         if model and model not in {"codex", "auto"}:
             argv.extend(["--model", model])
@@ -645,6 +651,7 @@ async def _run_cli(
         raise RuntimeError("Onbekende CLI.")
     proc = await asyncio.create_subprocess_exec(
         *argv,
+        stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         env=env,

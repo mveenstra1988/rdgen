@@ -1,3 +1,3 @@
 """VIT AI system: lokale chat die per vraag het beste model kiest."""
 
-__version__ = "0.2.0"
+__version__ = "0.6.0"

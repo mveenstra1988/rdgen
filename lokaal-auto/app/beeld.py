@@ -199,7 +199,7 @@ def _newest_image(roots: list[Path], since: float) -> Path | None:
 def _paths_in_text(text: str, since: float) -> Path | None:
     found: list[Path] = []
     for raw in text.replace('"', " ").replace("'", " ").split():
-        path = Path(raw)
+        path = Path(raw.strip("()[]<>.,;"))
         if path.suffix.lower() in IMAGE_SUFFIXES and path.is_file() and path.stat().st_mtime >= since - 1:
             found.append(path)
     if not found:
@@ -211,6 +211,7 @@ def _paths_in_text(text: str, since: float) -> Path | None:
 async def _run(argv: list[str], cwd: Path, env: dict[str, str], timeout: int) -> str:
     proc = await asyncio.create_subprocess_exec(
         *argv,
+        stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         cwd=str(cwd),
@@ -276,6 +277,7 @@ async def _from_codex(prompt: str, work: Path) -> Path | None:
             binary,
             "exec",
             "--ephemeral",
+            "--skip-git-repo-check",
             "--sandbox",
             "workspace-write",
             "--enable",
@@ -291,11 +293,22 @@ async def _from_codex(prompt: str, work: Path) -> Path | None:
     return _paths_in_text(output, started) or _newest_image([work, codex_home / "generated_images"], started)
 
 
+def _cli_ready(name: str) -> bool:
+    from app.providers import cli_status
+
+    return bool(cli_status().get(name, {}).get("available"))
+
+
 async def make_image(prompt: str) -> dict[str, str]:
     text = _clean_prompt(prompt)
     work = Path(tempfile.mkdtemp(prefix="lokaal-beeld-"))
     errors: list[str] = []
-    for name, runner in (("gemini", _from_agy), ("chatgpt", _from_codex)):
+    runners = []
+    if _cli_ready("antigravity"):
+        runners.append(("gemini", _from_agy))
+    if _cli_ready("codex"):
+        runners.append(("chatgpt", _from_codex))
+    for name, runner in runners:
         try:
             found = await runner(text, work)
         except Exception as exc:

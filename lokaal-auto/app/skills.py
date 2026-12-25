@@ -126,9 +126,16 @@ def _iter_files(root: Path, pattern: str) -> list[Path]:
 
 
 def _keep_newest(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    best: dict[tuple[str, str, str], dict[str, Any]] = {}
+    best: dict[tuple[str, ...], dict[str, Any]] = {}
+    plugin_sources = {"cursor", "claude", "codex", "agents", "gemini"}
     for item in items:
-        key = (str(item.get("source")), str(item.get("kind")), str(item.get("name")).lower(), str(item.get("path")))
+        source = str(item.get("source"))
+        kind = str(item.get("kind"))
+        name = str(item.get("name")).lower()
+        if source in plugin_sources and kind == "skill":
+            key: tuple[str, ...] = (source, kind, name)
+        else:
+            key = (source, kind, name, str(item.get("path")))
         old = best.get(key)
         if not old or float(item.get("mtime") or 0) > float(old.get("mtime") or 0):
             best[key] = item

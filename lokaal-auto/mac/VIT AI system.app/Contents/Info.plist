@@ -9,9 +9,9 @@
   <key>CFBundleIdentifier</key>
   <string>nl.lokaalauto.app</string>
   <key>CFBundleVersion</key>
-  <string>0.2.0</string>
+  <string>0.6.0</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.2.0</string>
+  <string>0.6.0</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleExecutable</key>
@@ -20,5 +20,7 @@
   <string>13.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>VIT AI system leest de naam van het voorste venster als je Kijk mee gebruikt.</string>
 </dict>
 </plist>

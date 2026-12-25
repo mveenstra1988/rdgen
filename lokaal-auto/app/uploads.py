@@ -83,22 +83,9 @@ def _xml_text(raw: bytes) -> str:
 
 
 def _image_text(path: Path) -> str:
-    import shutil
-    import subprocess
+    from app.werk import ocr_text
 
-    binary = shutil.which("tesseract")
-    if not binary:
-        return ""
-    try:
-        proc = subprocess.run(
-            [binary, str(path), "stdout", "-l", "nld+eng"],
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
-    except Exception:
-        return ""
-    return (proc.stdout or "").strip()[:8000]
+    return ocr_text(path, 8000)
 
 
 def _pdf_text(path: Path) -> str:

@@ -7,11 +7,15 @@ from app import engine, store, tools
 
 def _client(tmp_path, monkeypatch, workspace: Path | None = None) -> TestClient:
     monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path / "config"))
-    from app import settings
+    from app import providers, settings
     from app.main import app
 
+    data = settings.load()
+    data["use_cli"] = {"claude": False, "codex": False, "cursor": False, "gemini": False, "grok": False}
     if workspace:
-        settings.update_settings({"workspace": str(workspace)})
+        data["workspace"] = str(workspace)
+    settings.save(data)
+    providers.clear_catalog_cache()
     return TestClient(app)
 
 
