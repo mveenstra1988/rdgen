@@ -103,8 +103,12 @@ def test_mcp_tools_and_call_can_be_invoked(tmp_path, monkeypatch):
     )
     tools = client.post("/api/mcp/tools", json={"server": "lokaal-model"}).json()
     assert tools["tools"][0]["name"] == "ping"
-    called = client.post("/api/mcp/call", json={"server": "lokaal-model", "tool": "ping", "arguments": {}}).json()
+    blocked = client.post("/api/mcp/call", json={"server": "lokaal-model", "tool": "ping", "arguments": {}})
+    assert blocked.status_code == 400
+    called = client.post("/api/mcp/call", json={"server": "lokaal-model", "tool": "ping", "arguments": {}, "ja": True}).json()
     assert called["text"] == "pong"
+    read = client.post("/api/mcp/call", json={"server": "lokaal-model", "tool": "list_items", "arguments": {}}).json()
+    assert read["text"] == "pong"
 
 
 def test_chat_tools_include_mcp_ssh_and_terminal(tmp_path, monkeypatch):

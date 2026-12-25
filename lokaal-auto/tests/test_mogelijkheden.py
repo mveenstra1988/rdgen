@@ -70,9 +70,10 @@ def test_workspace_lets_claude_use_its_own_tools(tmp_path, monkeypatch):
     )
     assert res.status_code == 200
     argv = Path(log).read_text(encoding="utf-8")
-    assert "acceptEdits" in argv
-    assert "Bash,Read,Edit,WebSearch" in argv
-    assert "--tools" not in argv.splitlines()
+    assert "acceptEdits" not in argv
+    assert "--permission-mode" in argv
+    assert "plan" in argv
+    assert "Read,WebSearch" in argv
 
 
 def test_remember_keeps_a_note(tmp_path, monkeypatch):

@@ -68,8 +68,12 @@ def test_agent_change_is_reported_live(tmp_path, monkeypatch):
         json={"text": "Schrijf index.html met de tekst Nieuw", "model": "auto", "allow_changes": True, "scope_files": True},
     )
     assert res.status_code == 200
-    assert '"type": "change"' in res.text
-    assert "index.html" in res.text
+    assert '"type": "need_yes"' in res.text
+    assert "Nieuw" not in (workspace / "index.html").read_text(encoding="utf-8")
+    pending = store.get_chat(chat["id"]).get("pending_tools") or []
+    assert pending
+    ja = client.post(f"/api/chats/{chat['id']}/tool-ja", json={"id": pending[0]["id"], "ja": True})
+    assert ja.status_code == 200
     assert "Nieuw" in (workspace / "index.html").read_text(encoding="utf-8")
 
 
@@ -205,8 +209,12 @@ def test_shell_change_is_shown_live(tmp_path, monkeypatch):
         json={"text": "Wijzig stijl.css via een commando", "model": "auto", "allow_changes": True, "scope_files": True},
     )
     assert res.status_code == 200
-    assert '"type": "change"' in res.text
-    assert "stijl.css" in res.text
+    assert '"type": "need_yes"' in res.text
+    assert "red" not in (workspace / "stijl.css").read_text(encoding="utf-8")
+    pending = store.get_chat(chat["id"]).get("pending_tools") or []
+    assert pending
+    ja = client.post(f"/api/chats/{chat['id']}/tool-ja", json={"id": pending[0]["id"], "ja": True})
+    assert ja.status_code == 200
     assert "red" in (workspace / "stijl.css").read_text(encoding="utf-8")
 
 

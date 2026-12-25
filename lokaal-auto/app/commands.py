@@ -90,7 +90,7 @@ def gather_research(question: str, deep: bool = False) -> str:
     blocks = []
     for query in queries:
         blocks.append(query + "\n" + tools.web_search(query))
-    return "\n\n".join(blocks)
+    return "Bronnen bij dit onderzoek:\n\n" + "\n\n".join(blocks)
 
 
 def _workspace() -> Path | None:

@@ -32,10 +32,12 @@ TOOL chrome_lijst {}
 TOOL chrome_lees {"tab":"servicehub"}
 TOOL chrome_open {"url":"https://beheer.veenstrait.nl"}
 TOOL remember {"text":"wat onthouden moet worden"}
+TOOL kennis_zoek {"query":"zoekterm"}
 Na de tooluitslag ga je verder. Als je klaar bent, antwoord je zonder TOOL-regel.
 Blijf binnen de werkmap. Gebruik geen sudo. MCP, SSH en terminal gebruiken de bestaande koppelingen op deze Mac.
 Chrome gebruikt de bestaande sessie op poort 9222. Verstuur geen klantbericht. Auto-versturen blijft uit.
-VIT-systemen: DirectAdmin, Sitebeheer, VIT Kluis, VIT Remote Manager en de andere bekende systemen. Toon nooit een wachtwoord. Wijzig nooit een wachtwoord. Schrijfacties vragen eerst ja.
+VIT-systemen: DirectAdmin, Sitebeheer, VIT Kluis, VIT Remote Manager en de andere bekende systemen. Toon nooit een wachtwoord. Wijzig nooit een wachtwoord.
+Lezen mag. Elke schrijvende tool, ook MCP, wacht op jouw ja. Zet zelf geen ja in de toolregel.
 """.strip()
 
 
@@ -104,6 +106,18 @@ def run_tool(root: Path, name: str, payload: dict[str, Any]) -> str:
         return f"Geschreven: {path.relative_to(root)}"
     if name == "web_search":
         return web_search(str(payload.get("query") or ""))
+    if name == "kennis_zoek":
+        from app import kennis, settings as settings_mod
+
+        data = kennis.zoek(
+            str(payload.get("query") or ""),
+            project_id=str(payload.get("project_id") or ""),
+            folder=str(payload.get("map") or settings_mod.load().get("workspace") or ""),
+        )
+        hits = data.get("hits") or []
+        if not hits:
+            return str(data.get("detail") or "Niets gevonden.")
+        return "\n".join(f"{item['pad']}: {item['passage']}" for item in hits)
     if name == "remember":
         return remember(str(payload.get("text") or ""), customer=bool(payload.get("customer")))
     if name in {"run", "terminal"}:
@@ -199,8 +213,19 @@ def web_search(query: str) -> str:
 
     cleaned, _report = prepare([{"role": "user", "content": query}])
     query = cleaned[0]["content"]
-    lines = _duckduckgo(query) or _wikipedia(query)
-    return "\n".join(lines) or "Niets gevonden."
+    from app.zoekbron import searx_search, searx_status
+
+    lines = searx_search(query)
+    bron = "SearXNG" if lines else ""
+    if not lines:
+        lines = _duckduckgo(query) or _wikipedia(query)
+        bron = "bestaande zoekroute"
+    if not lines:
+        return "Niets gevonden."
+    kop = "Bronnen (" + bron + "):"
+    if not searx_status().get("aanwezig") and bron != "SearXNG":
+        kop += " SearXNG is niet geinstalleerd."
+    return kop + "\n" + "\n".join(lines)
 
 
 def _duckduckgo(query: str) -> list[str]:

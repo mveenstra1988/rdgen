@@ -168,6 +168,7 @@ async def answer_turn(
     companion: str | None = None,
     scope_files: bool = True,
     choice: bool = False,
+    draft_only: bool = False,
 ) -> AsyncIterator[dict[str, Any]]:
     chat = store.get_chat(chat_id)
     if not chat:
@@ -280,6 +281,19 @@ async def answer_turn(
         sources = gather_research(text, deep=deepsearch)
         text = text + "\n\nMaak een verslag met bronnen. Gebruik deze zoekresultaten:\n" + sources
         yield step("Bronnen zijn binnen.")
+    try:
+        from app import kennis
+
+        kennis_text = kennis.prompt_block(
+            user_asked,
+            project_id=str(chat.get("project_id") or ""),
+            folder=(settings_mod.load().get("workspace") or ""),
+        )
+    except Exception:
+        kennis_text = ""
+    if kennis_text:
+        text = text + "\n\n" + kennis_text
+        yield step("Kennisbank leverde citaten met bron.")
     if side or replay:
         if replay:
             yield step("Antwoord wordt opnieuw gemaakt.")
@@ -384,12 +398,17 @@ async def answer_turn(
     mode = (work_mode or "agent").strip().lower()
     if mode not in {"chat", "plan", "agent"}:
         mode = "agent"
-    if mode == "agent" and not allow_changes:
+    if draft_only:
+        mode = "plan"
+        allow_changes = False
+        yield step("Deze taak leest en maakt een concept. Versturen en wijzigen gebeurt niet.")
+    elif mode == "agent" and not allow_changes:
         mode = "plan"
         yield step("Wijzigingen wachten op jouw ja. Eerst alleen kijken.")
     yield step(f"Modus: {mode}.")
     for choice in chain:
-        choice = {**choice, "work_mode": mode}
+        cli = str(choice.get("provider") or "").endswith("_cli")
+        choice = {**choice, "work_mode": "plan" if cli or draft_only else mode}
         attempt = list(history)
         if partial:
             attempt.append({"role": "assistant", "content": scrambler.scramble(partial) if scrambler else partial})
@@ -475,14 +494,45 @@ async def answer_turn(
                 break
             results = []
             for name, payload in calls[:4]:
+                from app.yes_gate import needs_yes, public_payload, strip_self_yes
+
+                payload = strip_self_yes(payload)
                 if name == "remember" and (customer or chat.get("incognito") or chat.get("customer")):
                     results.append("remember: Klantwerk en een gesprek zonder geschiedenis gaan niet naar het algemene geheugen.")
                     continue
+                if self_turn and name in {"write_file", "run"} and not allow_changes:
+                    results.append(f"{name}: Wijzigingen aan de app wachten op Wijzigingen toestaan.")
+                    continue
+                if needs_yes(name, payload):
+                    if draft_only:
+                        results.append(f"{name}: Deze taak leest en maakt een concept. Wijzigen en versturen gebeurt niet.")
+                        yield step(name + " blijft een concept. De taak wijzigt niets.")
+                        continue
+                    pending_id = uuid.uuid4().hex[:10]
+                    chat.setdefault("pending_tools", []).append(
+                        {
+                            "id": pending_id,
+                            "name": name,
+                            "payload": payload,
+                            "self_turn": bool(self_turn),
+                            "user_asked": user_asked,
+                            "scope_files": bool(scope_files),
+                        }
+                    )
+                    store.save_chat(chat)
+                    shown = public_payload(payload)
+                    results.append(f"{name}: Wacht op jouw ja.")
+                    yield {
+                        "type": "need_yes",
+                        "id": pending_id,
+                        "tool": name,
+                        "payload": shown,
+                        "text": name + " wacht op jouw ja.",
+                    }
+                    yield step(name + " wacht op jouw ja.")
+                    continue
                 self_path = str(payload.get("path") or "")
                 if self_turn and (self_path.startswith("zelf/") or name == "search"):
-                    if name in {"write_file", "run"} and not allow_changes:
-                        results.append(f"{name}: Wijzigingen aan de app wachten op jouw ja.")
-                        continue
                     if name == "run":
                         results.append("run: Pas de app aan met write_file, niet met een commando.")
                         continue
@@ -493,7 +543,7 @@ async def answer_turn(
                         output = str(exc)
                     results.append(f"{name}: {str(output)[:3000]}")
                     continue
-                if not workspace and name not in {"web_search", "remember", "mcp_list", "mcp_tools", "mcp_call", "ssh", "vit_lijst", "vit_status", "vit_zoek", "vit_werk"}:
+                if not workspace and name not in {"web_search", "remember", "kennis_zoek", "mcp_list", "mcp_tools", "mcp_call", "ssh", "vit_lijst", "vit_status", "vit_zoek", "vit_werk"}:
                     results.append(f"{name}: Kies eerst een werkmap.")
                     continue
                 blocked = _scope_block(name, payload, user_asked, root, scope_files)
@@ -864,6 +914,49 @@ def _short_diff(before: str, after: str) -> str:
         if len(lines) >= 40:
             break
     return "\n".join(lines) or "Bestand geschreven."
+
+
+def apply_pending(chat_id: str, pending_id: str, ja: bool) -> dict[str, Any]:
+    chat = store.get_chat(chat_id)
+    if not chat:
+        raise RuntimeError("Chat niet gevonden.")
+    pending = [item for item in (chat.get("pending_tools") or []) if isinstance(item, dict)]
+    found = next((item for item in pending if item.get("id") == pending_id), None)
+    if not found:
+        raise RuntimeError("Deze actie wacht niet meer op ja.")
+    chat["pending_tools"] = [item for item in pending if item.get("id") != pending_id]
+    name = str(found.get("name") or "")
+    payload = found.get("payload") if isinstance(found.get("payload"), dict) else {}
+    if not ja:
+        text = name + ": Geweigerd."
+        chat.setdefault("messages", []).append({"id": uuid.uuid4().hex[:10], "role": "assistant", "content": text})
+        store.save_chat(chat)
+        return {"ok": True, "ja": False, "text": text}
+    workspace = (settings_mod.load().get("workspace") or "").strip()
+    from app.paths import home as app_home
+
+    root = tools.workspace_root(workspace) if workspace else app_home()
+    self_turn = bool(found.get("self_turn"))
+    self_path = str(payload.get("path") or "")
+    try:
+        if self_turn and (self_path.startswith("zelf/") or name == "search"):
+            from app import adapt
+
+            output = adapt.run_self_tool(name, payload)
+        else:
+            blocked = _scope_block(name, payload, str(found.get("user_asked") or ""), root, bool(found.get("scope_files", True)))
+            if blocked:
+                output = blocked
+            else:
+                if name == "vit_werk":
+                    payload = {**payload, "ja": True}
+                output = tools.run_tool(root, name, payload)
+    except Exception as exc:
+        output = str(exc)
+    text = name + ": " + str(output)[:3000]
+    chat.setdefault("messages", []).append({"id": uuid.uuid4().hex[:10], "role": "assistant", "content": text})
+    store.save_chat(chat)
+    return {"ok": True, "ja": True, "text": text, "tool": name}
 
 
 def _public_route(decision: dict[str, Any]) -> dict[str, Any]:

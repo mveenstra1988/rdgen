@@ -51,6 +51,7 @@ def save_task(data: dict[str, Any]) -> dict[str, Any]:
         "due": time.time() + minutes * 60,
         "done": False,
         "chat_id": "",
+        "alleen_concept": True,
     }
     items = _read()
     items.append(task)

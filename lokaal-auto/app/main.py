@@ -41,7 +41,12 @@ async def _run_due_tasks():
         for task in tasks.due_tasks():
             chat = store.create_chat(title=str(task.get("text") or "Taak")[:48])
             try:
-                async for _event in engine.answer_turn(chat["id"], str(task.get("text") or ""), work_mode="plan"):
+                async for _event in engine.answer_turn(
+                    chat["id"],
+                    str(task.get("text") or ""),
+                    work_mode="plan",
+                    draft_only=True,
+                ):
                     pass
             except Exception:
                 pass
@@ -231,6 +236,21 @@ async def gate(request: Request, call_next):
 @app.get("/")
 async def index():
     return FileResponse(WEB / "index.html")
+
+
+@app.get("/venster")
+async def venster():
+    return FileResponse(WEB / "venster.html")
+
+
+@app.get("/ontwerp/{design_id}/index.html")
+async def ontwerp_preview(design_id: str):
+    from app import ontwerp
+
+    try:
+        return FileResponse(ontwerp.file_path(design_id), media_type="text/html")
+    except RuntimeError as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 @app.get("/api/health")
@@ -1204,6 +1224,7 @@ class McpCallIn(BaseModel):
     server: str = Field(min_length=1)
     tool: str = Field(min_length=1)
     arguments: dict[str, Any] = {}
+    ja: bool = False
 
 
 class SshIn(BaseModel):
@@ -1244,12 +1265,102 @@ async def mcp_tools(body: McpToolsIn):
 @app.post("/api/mcp/call")
 async def mcp_call(body: McpCallIn):
     from app import koppelingen
+    from app.yes_gate import needs_yes
 
+    if needs_yes("mcp_call", {"tool": body.tool}) and not body.ja:
+        raise HTTPException(400, "Deze MCP-actie wacht op jouw ja. Lezen mag wel.")
     workspace = (settings_mod.load().get("workspace") or "").strip()
     try:
         return koppelingen.mcp_call(body.server, body.tool, body.arguments, workspace)
     except Exception as exc:
         raise HTTPException(400, str(exc)[:240]) from exc
+
+
+class ToolJaIn(BaseModel):
+    id: str = Field(min_length=1)
+    ja: bool = False
+
+
+@app.post("/api/chats/{chat_id}/tool-ja")
+async def tool_ja(chat_id: str, body: ToolJaIn):
+    try:
+        return engine.apply_pending(chat_id, body.id, body.ja)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class OntwerpIn(BaseModel):
+    beschrijving: str = Field(min_length=8)
+    soort: str = "pagina"
+
+
+@app.post("/api/ontwerp")
+async def ontwerp_bouw(body: OntwerpIn):
+    from app import ontwerp
+
+    try:
+        return await ontwerp.bouw(body.beschrijving, body.soort)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class KennisIn(BaseModel):
+    map: str = ""
+    project_id: str = ""
+    query: str = ""
+
+
+@app.get("/api/kennis")
+async def kennis_status(project_id: str = ""):
+    from app import kennis
+
+    return kennis.status(project_id)
+
+
+@app.post("/api/kennis/index")
+async def kennis_index(body: KennisIn):
+    from app import kennis
+
+    folder = body.map or (settings_mod.load().get("workspace") or "")
+    try:
+        return kennis.index_folder(folder, body.project_id)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/kennis/zoek")
+async def kennis_zoek(body: KennisIn):
+    from app import kennis
+
+    return kennis.zoek(body.query, project_id=body.project_id, folder=body.map)
+
+
+@app.get("/api/zoekbron")
+async def zoekbron_status():
+    from app.zoekbron import searx_status
+
+    return searx_status()
+
+
+@app.get("/api/dictee")
+async def dictee_status():
+    from app import dictee
+
+    return dictee.available()
+
+
+@app.post("/api/dictee")
+async def dictee_audio(file: UploadFile = File(...)):
+    from app import dictee
+
+    raw = await file.read()
+    name = file.filename or "opname.webm"
+    suffix = "." + name.rsplit(".", 1)[-1] if "." in name else ".webm"
+    try:
+        text = dictee.transcribe(raw, suffix=suffix)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True, "text": text, "lokaal": True}
 
 
 @app.get("/api/chrome")

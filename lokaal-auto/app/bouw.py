@@ -62,7 +62,7 @@ def _root(raw: str) -> Path:
     return workspace_root(raw)
 
 
-def _files(root: Path) -> list[Path]:
+def _files(root: Path, limit: int = 2500) -> list[Path]:
     found = []
     for path in root.rglob("*"):
         if not path.is_file():
@@ -70,6 +70,8 @@ def _files(root: Path) -> list[Path]:
         if any(part in SKIP_DIRS for part in path.parts):
             continue
         found.append(path)
+        if len(found) >= limit:
+            break
     return found
 
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>VIT AI system</title>
-  <link rel="stylesheet" href="/static/styles.css?v=vast">
+  <link rel="stylesheet" href="/static/styles.css?v=venster">
 </head>
 <body>
   <div id="login" class="login" hidden>
@@ -139,8 +139,19 @@
             <button id="keep-chat" class="ghost" type="button">Gesprek bewaren</button>
             <button id="make-video" class="ghost" type="button">Video maken</button>
             <button id="stop-speak" class="ghost" type="button">Stop voorlezen</button>
-            <button id="save-skill" class="ghost" type="button">Bewaar als skill</button>
+          <button id="save-skill" class="ghost" type="button">Bewaar als skill</button>
+            <button id="open-chat-window" class="ghost" type="button">Chat in venster</button>
+            <button id="open-project-window" class="ghost" type="button">Project in venster</button>
+            <button id="open-design-window" class="ghost" type="button">Ontwerp</button>
+        </div>
+        <div id="yes-card" class="card" hidden>
+          <h3>Deze actie wacht op jouw ja</h3>
+          <pre id="yes-body" class="output"></pre>
+          <div class="row">
+            <button id="yes-allow" class="primary" type="button">Toestaan</button>
+            <button id="yes-deny" class="ghost" type="button">Weigeren</button>
           </div>
+        </div>
           <div class="tool-grid tool-selects">
             <label>Stijl
               <select id="style-pick">
@@ -598,7 +609,7 @@
       </section>
       <section>
         <h3>Taken</h3>
-        <p class="hint">Een taak start vanzelf zolang deze app open is. Hij kijkt eerst, en wijzigt niets.</p>
+        <p class="hint">Een taak start vanzelf zolang deze app open is. Hij leest en maakt een concept. Hij verstuurt niets en wijzigt geen klantsysteem.</p>
         <input id="task-text" placeholder="Wat moet er gebeuren?">
         <div class="row">
           <input id="task-minutes" type="number" min="1" value="30" placeholder="Minuten">
@@ -606,6 +617,17 @@
           <button id="task-save" class="ghost" type="button">Taak plannen</button>
         </div>
         <ul id="task-list" class="plain"></ul>
+      </section>
+      <section>
+        <h3>Kennisbank</h3>
+        <p class="hint">Index van een map of project. Zoeken blijft op deze Mac en noemt het bestand. Het lokale embeddingmodel wordt gebruikt als het klaarstaat.</p>
+        <input id="kennis-map" placeholder="Map, leeg is de werkmap">
+        <div class="row">
+          <button id="kennis-index" class="ghost" type="button">Map indexeren</button>
+          <button id="kennis-zoek" class="ghost" type="button">Zoeken in kennisbank</button>
+        </div>
+        <input id="kennis-vraag" placeholder="Vraag aan de kennisbank">
+        <pre id="kennis-out" class="output"></pre>
       </section>
       <section>
         <h3>Bibliotheek</h3>
@@ -725,6 +747,6 @@
   </dialog>
 
   <script src="/static/help.js"></script>
-  <script src="/static/app.js?v=vast"></script>
+  <script src="/static/app.js?v=venster"></script>
 </body>
 </html>

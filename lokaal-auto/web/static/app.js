@@ -691,18 +691,59 @@ document.getElementById("attach").addEventListener("change", async (event) => {
   document.getElementById("attach-list").textContent = state.attachments.map((item) => item.name).join(", ");
 });
 
-document.getElementById("voice").addEventListener("click", () => {
-  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Speech) {
-    document.getElementById("attach-list").textContent = "Spreken werkt in deze browser niet.";
-    return;
+async function localDictate(autoStopMs) {
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    throw new Error("Deze browser kan geen lokale opname maken.");
   }
-  const rec = new Speech();
-  rec.lang = "nl-NL";
-  rec.onresult = (event) => {
-    els.input.value = event.results[0][0].transcript;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const rec = new MediaRecorder(stream);
+  const chunks = [];
+  rec.ondataavailable = (event) => {
+    if (event.data && event.data.size) chunks.push(event.data);
   };
+  const stopped = new Promise((resolve) => {
+    rec.onstop = resolve;
+  });
   rec.start();
+  document.getElementById("attach-list").textContent = autoStopMs
+    ? "Opname loopt een paar seconden. Audio blijft op deze Mac."
+    : "Opname loopt. Klik nog eens op Spreken om te stoppen. Audio blijft op deze Mac.";
+  await new Promise((resolve) => {
+    if (autoStopMs) {
+      setTimeout(resolve, autoStopMs);
+      return;
+    }
+    const stop = () => {
+      document.getElementById("voice").removeEventListener("click", stop);
+      resolve();
+    };
+    document.getElementById("voice").addEventListener("click", stop);
+  });
+  if (rec.state !== "inactive") rec.stop();
+  await stopped;
+  stream.getTracks().forEach((track) => track.stop());
+  const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+  const body = new FormData();
+  body.append("file", blob, "opname.webm");
+  const res = await fetch("/api/dictee", { method: "POST", body });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || "Dictatie lukte niet.");
+  return data.text || "";
+}
+
+let dictating = false;
+document.getElementById("voice").addEventListener("click", async () => {
+  if (dictating) return;
+  dictating = true;
+  try {
+    const text = await localDictate();
+    if (text) els.input.value = text;
+    document.getElementById("attach-list").textContent = text ? "Dictatie staat in het invoerveld." : "Geen tekst herkend.";
+  } catch (err) {
+    document.getElementById("attach-list").textContent = err.message;
+  } finally {
+    dictating = false;
+  }
 });
 
 document.getElementById("pick-file").addEventListener("click", async () => {
@@ -793,6 +834,12 @@ async function sendQuestion(text, attachments, task) {
           made.hidden = false;
           made.src = event.url;
           addStep(pending, event.text || "Beeld gemaakt in deze chat.");
+        } else if (event.type === "need_yes") {
+          const card = document.getElementById("yes-card");
+          card.hidden = false;
+          card.dataset.pending = event.id || "";
+          document.getElementById("yes-body").textContent = (event.tool || "") + "\n" + JSON.stringify(event.payload || {}, null, 2);
+          addStep(pending, event.text || "Wacht op jouw ja.");
         } else if (event.type === "change") {
           const box = document.getElementById("live-changes");
           box.hidden = false;
@@ -1146,28 +1193,21 @@ document.getElementById("make-diagram").addEventListener("click", async () => {
 });
 
 document.getElementById("talk").addEventListener("click", () => {
-  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Speech) {
-    document.getElementById("attach-list").textContent = "Gesprek werkt in deze browser niet.";
-    return;
-  }
   state.talking = !state.talking;
   document.getElementById("talk").textContent = state.talking ? "Stop gesprek" : "Gesprek";
   if (!state.talking) {
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     return;
   }
-  document.getElementById("attach-list").textContent = "Gesprek luistert. De stem is de stem van deze computer.";
+  document.getElementById("attach-list").textContent = "Gesprek gebruikt lokale dictatie. Audio blijft op deze Mac.";
   listenOnce();
 });
 
-function listenOnce() {
+async function listenOnce() {
   if (!state.talking) return;
-  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const rec = new Speech();
-  rec.lang = "nl-NL";
-  rec.onresult = async (event) => {
-    const text = event.results[0][0].transcript;
+  try {
+    const text = await localDictate(6000);
+    if (!text || !state.talking) return;
     els.input.value = "";
     const answer = await sendQuestion(text, [], null);
     if (!state.talking) return;
@@ -1179,12 +1219,10 @@ function listenOnce() {
     } else {
       listenOnce();
     }
-  };
-  rec.onerror = () => {
-    if (!state.talking) return;
-    listenOnce();
-  };
-  rec.start();
+  } catch (err) {
+    document.getElementById("attach-list").textContent = err.message;
+    state.talking = false;
+  }
 }
 
 function showView(name) {
@@ -2559,6 +2597,78 @@ if (systeemWerk) {
       out.textContent = JSON.stringify(data, null, 2);
     } catch (e) {
       out.textContent = e.message;
+    }
+  });
+}
+
+function openAppWindow(url, name) {
+  window.open(url, name, "width=1040,height=780");
+}
+
+document.getElementById("open-chat-window").addEventListener("click", async () => {
+  const chatId = state.chatId || (await ensureChat());
+  openAppWindow("/venster?soort=chat&id=" + encodeURIComponent(chatId), "chat-" + chatId);
+});
+document.getElementById("open-project-window").addEventListener("click", () => {
+  if (!state.projectId) {
+    document.getElementById("attach-list").textContent = "Kies eerst een project.";
+    return;
+  }
+  openAppWindow("/venster?soort=project&id=" + encodeURIComponent(state.projectId), "project-" + state.projectId);
+});
+document.getElementById("open-design-window").addEventListener("click", () => {
+  openAppWindow("/venster?soort=ontwerp", "ontwerp");
+});
+
+async function answerYes(ja) {
+  const card = document.getElementById("yes-card");
+  const pendingId = card.dataset.pending || "";
+  if (!state.chatId || !pendingId) return;
+  const data = await api(`/api/chats/${state.chatId}/tool-ja`, {
+    method: "POST",
+    body: JSON.stringify({ id: pendingId, ja }),
+  });
+  card.hidden = true;
+  card.dataset.pending = "";
+  addMessage({ role: "assistant", content: data.text || "" });
+}
+document.getElementById("yes-allow").addEventListener("click", () => answerYes(true));
+document.getElementById("yes-deny").addEventListener("click", () => answerYes(false));
+
+const kennisIndex = document.getElementById("kennis-index");
+if (kennisIndex) {
+  kennisIndex.addEventListener("click", async () => {
+    const out = document.getElementById("kennis-out");
+    try {
+      const data = await api("/api/kennis/index", {
+        method: "POST",
+        body: JSON.stringify({
+          map: document.getElementById("kennis-map").value,
+          project_id: state.projectId || "",
+        }),
+      });
+      out.textContent = (data.detail || "") + " Stukken: " + (data.stukken || 0);
+    } catch (err) {
+      out.textContent = err.message;
+    }
+  });
+}
+const kennisZoek = document.getElementById("kennis-zoek");
+if (kennisZoek) {
+  kennisZoek.addEventListener("click", async () => {
+    const out = document.getElementById("kennis-out");
+    try {
+      const data = await api("/api/kennis/zoek", {
+        method: "POST",
+        body: JSON.stringify({
+          query: document.getElementById("kennis-vraag").value,
+          map: document.getElementById("kennis-map").value,
+          project_id: state.projectId || "",
+        }),
+      });
+      out.textContent = (data.hits || []).map((hit) => hit.pad + ": " + hit.passage).join("\n\n") || data.detail || "Niets gevonden.";
+    } catch (err) {
+      out.textContent = err.message;
     }
   });
 }

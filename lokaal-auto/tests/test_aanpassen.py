@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+from app import store
 from tests.mock_provider import start_mock
 
 
@@ -91,6 +92,11 @@ def test_app_files_change_only_with_permission(tmp_path, monkeypatch):
         },
     )
     assert allowed.status_code == 200
+    assert not (app_dir / "web" / "aanpas-proef.txt").exists()
+    pending = store.get_chat(chat["id"]).get("pending_tools") or []
+    assert pending
+    ja = client.post(f"/api/chats/{chat['id']}/tool-ja", json={"id": pending[-1]["id"], "ja": True})
+    assert ja.status_code == 200
     assert (app_dir / "web" / "aanpas-proef.txt").read_text(encoding="utf-8") == "aangepast"
     assert (app_dir / "app" / "privacy.py").read_text(encoding="utf-8") == "filter blijft\n"
 
