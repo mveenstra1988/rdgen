@@ -1,6 +1,9 @@
 :root {
   --ink: #f4f7fb;
-  --muted: #b7c2d0;
+  --muted: #9eabba;
+  --rail: 248px;
+  --preview: 38%;
+  --code: 52%;
   --line: rgba(255, 255, 255, 0.16);
   --glass: rgba(16, 22, 34, 0.52);
   --glass-strong: rgba(12, 16, 26, 0.72);
@@ -28,12 +31,14 @@ button { cursor: pointer; }
 .app {
   height: 100dvh;
   display: grid;
-  grid-template-columns: 248px 1fr;
+  grid-template-columns: var(--rail) 8px 1fr;
   gap: 10px;
   padding: 10px;
 }
 .app.rail-collapsed { grid-template-columns: 1fr; }
-.app.rail-collapsed .rail { display: none; }
+.app.rail-collapsed .rail, .app.rail-collapsed #rail-drag { display: none; }
+.drag { cursor: col-resize; border-radius: 8px; background: rgba(255,255,255,0.04); }
+.drag:hover { background: rgba(142, 224, 200, 0.28); }
 .rail, .stage, .card, .sheet, .login-card, .bubble, .composer textarea, .picker select {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)), var(--glass);
   border: 1px solid var(--line);
@@ -43,7 +48,12 @@ button { cursor: pointer; }
 }
 .rail, .stage { border-radius: 24px; }
 .modes { display: grid; grid-template-columns: 1fr; gap: 4px; }
-.editor-grid { display: grid; grid-template-columns: 240px 1fr; gap: 12px; }
+.editor-grid { display: grid; grid-template-columns: 180px 1fr; gap: 12px; min-height: 0; }
+.bouw-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+.bouw-split { display: grid; grid-template-columns: var(--code) 8px minmax(240px, 1fr); gap: 8px; min-height: 420px; }
+.bouw-code, .bouw-preview { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.bouw-split { height: min(62vh, 560px); }
+.bouw-preview .bouw-frame { flex: 1; height: 100%; min-height: 0; }
 #view-editor .row input, .editor-grid textarea { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; background: rgba(255,255,255,0.04); }
 .editor-grid textarea { width: 100%; min-height: 360px; }
 .bouw-frame, .chat-preview iframe { width: 100%; height: 320px; border: 1px solid var(--line); border-radius: 14px; background: white; }
@@ -56,7 +66,7 @@ button { cursor: pointer; }
 #view-chat { overflow: hidden; }
 .chat-split { flex: 1; }
 .chat-split { display: grid; grid-template-columns: 1fr; min-height: 0; flex: 1; }
-.chat-split.with-preview { grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr); }
+.chat-split.with-preview { grid-template-columns: minmax(0, 1fr) 8px var(--preview); }
 .chat-preview { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 12px; min-width: 0; }
 .chat-preview iframe { flex: 1; min-height: 220px; }
 #bouw-shot-img { max-width: 100%; border-radius: 14px; margin: 8px 0; }
@@ -128,7 +138,9 @@ button { cursor: pointer; }
 .chat-list { display: flex; flex-direction: column; gap: 6px; overflow: auto; flex: 1; }
 .chat-list button {
   text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 6px 8px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.bouw-code .row { display: grid; grid-template-columns: 1fr auto; }
 .chat-list button.active, .chat-list button:hover { background: rgba(255,255,255,0.08); }
 
 .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
@@ -152,9 +164,13 @@ button { cursor: pointer; }
   padding: 12px 14px; white-space: pre-wrap; line-height: 1.5;
 }
 .route { margin: 0 0 6px; font-size: 0.82rem; color: var(--muted); }
-.steps { margin: 0 0 8px; padding: 8px 8px 8px 28px; color: var(--muted); font-size: 0.86rem; }
-.steps:empty { display: none; }
+.steps-fold { margin: 0 0 8px; color: var(--muted); font-size: 0.86rem; }
+.steps-fold summary { cursor: pointer; }
+.steps { margin: 6px 0 0; padding: 0 0 0 20px; }
 .steps li { margin: 2px 0; }
+.chat-group { margin-top: 6px; }
+.chat-group summary { cursor: pointer; color: var(--muted); padding: 4px 8px; }
+.bubble { font-size: 1.02rem; }
 
 .composer-tools, .tool-grid { display: flex; gap: 6px; align-items: center; padding: 0 14px 6px; flex-wrap: wrap; }
 .tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); padding: 8px 0 0; align-items: stretch; }
@@ -215,6 +231,9 @@ button { cursor: pointer; }
 @media (max-width: 800px) {
   .app, .app.rail-collapsed { grid-template-columns: 1fr; padding: 8px; }
   .app.rail-collapsed .rail { display: flex; }
+  #rail-drag, #preview-drag, #bouw-drag { display: none; }
+  .chat-split.with-preview, .bouw-split { grid-template-columns: 1fr; }
+  .bouw-preview { min-height: 280px; }
   .rail {
     position: fixed; inset: 8px auto 8px 8px; width: min(84vw, 320px); z-index: 3;
     transform: translateX(-110%); transition: transform 0.18s ease;

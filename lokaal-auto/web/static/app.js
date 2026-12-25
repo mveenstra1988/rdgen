@@ -66,9 +66,10 @@ function addMessage(msg) {
   const route = msg.route
     ? `<p class="route">${msg.route.reason || ""} ${msg.route.model_label ? "· " + msg.route.model_label : ""}${msg.route.review ? " · " + msg.route.review : ""}</p>`
     : "";
-  wrap.innerHTML = `${route}<ol class="steps"></ol><div class="bubble">${renderMarkdown(msg.content || "")}</div>`;
+  wrap.innerHTML = `${route}<details class="steps-fold"><summary>Stappen</summary><ol class="steps"></ol></details><div class="bubble">${renderMarkdown(msg.content || "")}</div>`;
   const steps = msg.steps || msg.route?.steps || [];
   for (const step of steps) addStep(wrap, step);
+  foldSteps(wrap, Boolean(msg.content));
   if (msg.role === "user" && msg.id) {
     const edit = document.createElement("button");
     edit.type = "button";
@@ -123,12 +124,28 @@ function showArtifact(text) {
   document.getElementById("artifact-body").textContent = match[1].trim();
 }
 
+function foldSteps(wrap, done) {
+  const fold = wrap.querySelector(".steps-fold");
+  const list = wrap.querySelector(".steps");
+  if (!fold || !list) return;
+  const count = list.children.length;
+  const summary = fold.querySelector("summary");
+  if (!count) {
+    fold.hidden = true;
+    return;
+  }
+  fold.hidden = false;
+  summary.textContent = done ? `${count} stappen, klaar` : `${count} stappen`;
+  fold.open = !done;
+}
+
 function addStep(wrap, text) {
   const list = wrap.querySelector(".steps");
   if (!list || !text) return;
   const item = document.createElement("li");
   item.textContent = text;
   list.appendChild(item);
+  foldSteps(wrap, false);
 }
 
 async function refreshChats() {
@@ -139,13 +156,27 @@ async function refreshChats() {
   if (project) params.set("project", project);
   const data = await api("/api/chats" + (params.toString() ? "?" + params.toString() : ""));
   els.list.innerHTML = "";
-  for (const chat of data.chats) {
+  const chats = data.chats || [];
+  const addChat = (chat, parent) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.textContent = chat.title || "Nieuwe chat";
     btn.className = chat.id === state.chatId ? "active" : "";
     btn.addEventListener("click", () => openChat(chat.id));
-    els.list.appendChild(btn);
+    parent.appendChild(btn);
+  };
+  for (const chat of chats.filter((item) => item.role !== "leider" && item.role !== "sub")) addChat(chat, els.list);
+  const projects = (await api("/api/projects")).projects || [];
+  for (const project of projects) {
+    const team = chats.filter((item) => item.project_id === project.id && (item.role === "leider" || item.role === "sub"));
+    if (!team.length) continue;
+    const fold = document.createElement("details");
+    fold.className = "chat-group";
+    const summary = document.createElement("summary");
+    summary.textContent = project.name;
+    fold.appendChild(summary);
+    for (const chat of team) addChat(chat, fold);
+    els.list.appendChild(fold);
   }
 }
 
@@ -582,6 +613,7 @@ async function sendQuestion(text, attachments, task) {
             const r = event.message.route;
             routeEl.textContent = `${r.reason} · ${r.model_label}${r.review ? " · " + r.review : ""}`;
           }
+          foldSteps(pending, true);
         }
       }
       els.thread.scrollTop = els.thread.scrollHeight;
@@ -1551,6 +1583,7 @@ function setPreview(url) {
   document.getElementById("bouw-frame").src = url;
   document.getElementById("chat-frame").src = url;
   document.getElementById("chat-preview").hidden = false;
+  document.getElementById("preview-drag").hidden = false;
   document.querySelector(".chat-split").classList.add("with-preview");
 }
 
@@ -1656,7 +1689,7 @@ document.getElementById("editor-zoek-run").addEventListener("click", async () =>
 });
 document.getElementById("editor-open-chat").addEventListener("click", () => {
   const path = document.getElementById("editor-path").textContent;
-  if (!path || path === "Kies een bestand.") return;
+  if (!path || path === "Kies een bestand." || path === "Kies links een bestand.") return;
   showView("chat");
   els.input.value = `${els.input.value} @${path}`.trim();
 });
@@ -1666,7 +1699,52 @@ document.getElementById("chat-preview-open").addEventListener("click", async () 
 });
 document.getElementById("chat-preview-close").addEventListener("click", () => {
   document.getElementById("chat-preview").hidden = true;
+  document.getElementById("preview-drag").hidden = true;
   document.querySelector(".chat-split").classList.remove("with-preview");
+});
+
+function rememberSize(key, value) {
+  localStorage.setItem(key, String(Math.round(value)));
+}
+
+function dragSplit(handle, onMove) {
+  if (!handle) return;
+  handle.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    const move = (next) => onMove(next.clientX);
+    const stop = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", stop);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", stop);
+  });
+}
+
+const savedRail = Number(localStorage.getItem("vit-rail-width") || 248);
+document.documentElement.style.setProperty("--rail", `${Math.min(360, Math.max(200, savedRail))}px`);
+const savedPreview = Number(localStorage.getItem("vit-preview-width") || 38);
+document.documentElement.style.setProperty("--preview", `${Math.min(58, Math.max(26, savedPreview))}%`);
+const savedCode = Number(localStorage.getItem("vit-code-width") || 52);
+document.documentElement.style.setProperty("--code", `${Math.min(70, Math.max(32, savedCode))}%`);
+
+dragSplit(document.getElementById("rail-drag"), (x) => {
+  const width = Math.min(360, Math.max(200, x - 10));
+  document.documentElement.style.setProperty("--rail", `${width}px`);
+  rememberSize("vit-rail-width", width);
+});
+dragSplit(document.getElementById("preview-drag"), (x) => {
+  const stage = document.querySelector(".stage").getBoundingClientRect();
+  const pct = Math.min(58, Math.max(26, ((stage.right - x) / stage.width) * 100));
+  document.documentElement.style.setProperty("--preview", `${pct}%`);
+  rememberSize("vit-preview-width", pct);
+});
+dragSplit(document.getElementById("bouw-drag"), (x) => {
+  const split = document.querySelector(".bouw-split").getBoundingClientRect();
+  const pct = Math.min(70, Math.max(32, ((x - split.left) / split.width) * 100));
+  document.documentElement.style.setProperty("--code", `${pct}%`);
+  rememberSize("vit-code-width", pct);
 });
 
 boot();

@@ -54,6 +54,7 @@ def list_chats(query: str = "", project_id: str = "", include_incognito: bool = 
                 "project_id": chat.get("project_id") or "",
                 "style": chat.get("style") or "gewoon",
                 "archived": bool(chat.get("archived")),
+                "role": chat.get("role") or "",
             }
         )
     return found

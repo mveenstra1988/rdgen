@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>VIT AI system</title>
-  <link rel="stylesheet" href="/static/styles.css?v=bouw">
+  <link rel="stylesheet" href="/static/styles.css?v=rust3">
 </head>
 <body>
   <div id="login" class="login" hidden>
@@ -36,7 +36,7 @@
         <button type="button" data-view="editor">Bouwen</button>
         <button type="button" data-view="help">Handleiding</button>
       </nav>
-      <button id="new-chat" class="primary" type="button">Nieuwe chat</button>
+      <button id="new-chat" class="ghost" type="button">Nieuwe chat</button>
       <input id="chat-search" placeholder="Zoek in gesprekken">
       <label class="rail-label">Project
         <select id="project-pick"><option value="">Geen project</option></select>
@@ -45,6 +45,7 @@
       <nav id="chat-list" class="chat-list" aria-label="Chats"></nav>
       <button id="open-settings" class="ghost" type="button">Instellingen</button>
     </aside>
+    <div id="rail-drag" class="drag" role="separator" aria-label="Menu breder of smaller"></div>
 
     <main class="stage">
       <header class="top">
@@ -67,6 +68,7 @@
             <p>Auto kiest per vraag het model. Zet Wijzigingen toestaan aan als de chat bestanden mag aanpassen. De volledige uitleg staat bij Handleiding.</p>
           </div>
         </div>
+        <div id="preview-drag" class="drag" role="separator" aria-label="Preview breder of smaller" hidden></div>
         <aside id="chat-preview" class="chat-preview" hidden>
           <div class="row">
             <strong>Site</strong>
@@ -85,16 +87,16 @@
               <option value="agent" selected>Agent</option>
             </select>
           </label>
-          <button id="pick-file" class="ghost" type="button">Bestand uit werkmap</button>
-          <button id="voice" class="ghost" type="button">Spreken</button>
-          <label class="check"><input id="customer-work" type="checkbox"> Klantwerk</label>
           <label class="check"><input id="allow-changes" type="checkbox"> Wijzigingen toestaan</label>
-          <button id="help-chat" class="ghost help-jump" type="button" data-help-target="help-chat">Uitleg</button>
         </div>
         <details class="fold">
           <summary>Meer opties</summary>
           <p class="hint">Deze opties gelden voor de volgende vraag. Laat ze dicht als je ze niet nodig hebt.</p>
           <div class="tool-grid">
+            <button id="pick-file" class="ghost" type="button">Bestand uit werkmap</button>
+            <button id="voice" class="ghost" type="button">Spreken</button>
+            <label class="check"><input id="customer-work" type="checkbox"> Klantwerk</label>
+            <button id="help-chat" class="ghost help-jump" type="button" data-help-target="help-chat">Uitleg</button>
             <button id="task-ticket" class="ghost" type="button">Ticket</button>
             <button id="task-storing" class="ghost" type="button">Storing</button>
             <button id="task-offerte" class="ghost" type="button">Offerte</button>
@@ -308,9 +310,9 @@
       <section id="view-editor" class="view panel" hidden>
         <div class="hero">
           <h2>Bouwen</h2>
-          <p>Website en applicatie blijven op deze computer. Preview, controle en publiceren gaan niet naar GitHub.</p>
+          <p>Links de code, rechts de site. Alles blijft op deze computer.</p>
         </div>
-        <div class="row">
+        <div class="bouw-bar">
           <button id="bouw-website" class="ghost" type="button">Website</button>
           <button id="bouw-landing" class="ghost" type="button">Landing</button>
           <button id="bouw-app" class="ghost" type="button">App</button>
@@ -320,91 +322,98 @@
           <button id="bouw-phone" class="ghost" type="button">Telefoon</button>
           <button id="bouw-shot" class="ghost" type="button">Screenshot</button>
         </div>
-        <iframe id="bouw-frame" class="bouw-frame" title="Preview van de lokale site"></iframe>
-        <img id="bouw-shot-img" alt="Screenshot van de lokale site" hidden>
-        <div class="row">
-          <input id="editor-zoek" placeholder="Zoek in bestanden en tekst">
-          <button id="editor-zoek-run" class="ghost" type="button">Zoeken</button>
-          <input id="editor-new" placeholder="nieuw-bestand.txt">
-          <button id="editor-create" class="ghost" type="button">Nieuw bestand</button>
-        </div>
-        <div class="editor-grid">
-          <div id="editor-files" class="card"></div>
-          <div class="card editor-wrap">
-            <p id="editor-path" class="hint">Kies een bestand.</p>
-            <pre id="editor-hl" class="editor-hl" aria-hidden="true"></pre>
-            <textarea id="editor-body" rows="18" spellcheck="false"></textarea>
-            <button id="editor-save" class="primary" type="button">Bewaren</button>
-            <button id="editor-open-chat" class="ghost" type="button">Open dit bestand in de chat</button>
-            <p id="editor-msg" class="hint"></p>
+        <div class="bouw-split">
+          <div class="bouw-code">
+            <div class="row">
+              <input id="editor-zoek" placeholder="Zoek in bestanden en tekst">
+              <button id="editor-zoek-run" class="ghost" type="button">Zoeken</button>
+              <input id="editor-new" placeholder="nieuw-bestand.txt">
+              <button id="editor-create" class="ghost" type="button">Nieuw bestand</button>
+            </div>
+            <div class="editor-grid">
+              <div id="editor-files" class="card"></div>
+              <div class="card editor-wrap">
+                <p id="editor-path" class="hint"></p>
+                <pre id="editor-hl" class="editor-hl" aria-hidden="true"></pre>
+                <textarea id="editor-body" rows="18" spellcheck="false" placeholder="Kies links een bestand."></textarea>
+                <button id="editor-save" class="ghost" type="button">Bewaren</button>
+                <button id="editor-open-chat" class="ghost" type="button">Open dit bestand in de chat</button>
+                <p id="editor-msg" class="hint"></p>
+              </div>
+            </div>
+          </div>
+          <div id="bouw-drag" class="drag" role="separator" aria-label="Code en preview verdelen"></div>
+          <div class="bouw-preview">
+            <iframe id="bouw-frame" class="bouw-frame" title="Preview van de lokale site"></iframe>
+            <img id="bouw-shot-img" alt="Screenshot van de lokale site" hidden>
           </div>
         </div>
-        <div class="hero">
-          <h2>Wijzigingen</h2>
-          <p>Eerst zien wat er veranderd is. Houden of terugzetten.</p>
-        </div>
-        <div id="bouw-changes" class="card"></div>
-        <div class="row">
-          <button id="bouw-keep" class="primary" type="button">Wijzigingen houden</button>
-          <button id="bouw-revert" class="ghost" type="button">Wijzigingen terugzetten</button>
-        </div>
-        <div class="hero">
-          <h2>Lokale git</h2>
-          <p>Alleen op deze computer. Er gaat niets naar GitHub.</p>
-        </div>
-        <pre id="bouw-git" class="output"></pre>
-        <div class="row">
-          <button id="bouw-git-init" class="ghost" type="button">Git starten</button>
-          <input id="bouw-branch" placeholder="nieuwe-branch">
-          <button id="bouw-git-branch" class="ghost" type="button">Branch maken</button>
-          <input id="bouw-commit" placeholder="Commitbericht">
-          <button id="bouw-git-commit" class="primary" type="button">Lokaal committen</button>
-        </div>
-        <div class="hero">
-          <h2>Huisstijl</h2>
-          <p>Geldt voor het gekozen project en voor een nieuw startpunt.</p>
-        </div>
-        <div class="row">
-          <input id="brand-name" placeholder="Naam">
-          <input id="brand-color" placeholder="Kleur, bijvoorbeeld #0f6e56">
-          <input id="brand-font" placeholder="Letter">
-          <input id="brand-tone" placeholder="Toon">
-          <button id="brand-save" class="ghost" type="button">Huisstijl bewaren</button>
-        </div>
-        <div class="hero">
-          <h2>Oplevercheck</h2>
-        </div>
-        <button id="bouw-check" class="primary" type="button">Check uitvoeren</button>
-        <ul id="bouw-check-list" class="plain"></ul>
-        <div class="hero">
-          <h2>Terminal</h2>
-          <p>Commando's en preview blijven hier staan.</p>
-        </div>
-        <pre id="bouw-terminal" class="output"></pre>
-        <div class="hero">
-          <h2>Gegevens en geheimen</h2>
-          <p>Een lokale database is te bekijken. Waarden uit .env gaan niet naar het model. Hier zie je alleen de namen.</p>
-        </div>
-        <p id="bouw-env" class="hint"></p>
-        <div class="row">
-          <select id="bouw-db"></select>
-          <button id="bouw-db-open" class="ghost" type="button">Database openen</button>
-        </div>
-        <pre id="bouw-db-out" class="output"></pre>
-        <div class="hero">
-          <h2>Onderdelen</h2>
-          <p>Kop, voet, formulier en knop blijven lokaal bewaard en kun je in een bestand zetten.</p>
-        </div>
-        <div id="bouw-parts" class="row"></div>
-        <div class="hero">
-          <h2>Staging en productie</h2>
-          <p>Eerst een lokale stagingmap. Productie alleen naar een map op deze computer, en pas na ja.</p>
-        </div>
-        <div class="row">
-          <button id="bouw-stage" class="primary" type="button">Staging klaarzetten</button>
-          <input id="bouw-prod" placeholder="Lokale productiemap">
-          <button id="bouw-publish" class="ghost" type="button">Naar productie</button>
-        </div>
+        <details class="fold">
+          <summary>Wijzigingen</summary>
+          <p class="hint">Eerst zien wat er veranderd is. Houden of terugzetten.</p>
+          <div id="bouw-changes" class="card"></div>
+          <div class="row">
+            <button id="bouw-keep" class="ghost" type="button">Wijzigingen houden</button>
+            <button id="bouw-revert" class="ghost" type="button">Wijzigingen terugzetten</button>
+          </div>
+        </details>
+        <details class="fold">
+          <summary>Lokale git</summary>
+          <p class="hint">Alleen op deze computer. Er gaat niets naar GitHub.</p>
+          <pre id="bouw-git" class="output"></pre>
+          <div class="row">
+            <button id="bouw-git-init" class="ghost" type="button">Git starten</button>
+            <input id="bouw-branch" placeholder="nieuwe-branch">
+            <button id="bouw-git-branch" class="ghost" type="button">Branch maken</button>
+            <input id="bouw-commit" placeholder="Commitbericht">
+            <button id="bouw-git-commit" class="ghost" type="button">Lokaal committen</button>
+          </div>
+        </details>
+        <details class="fold">
+          <summary>Huisstijl</summary>
+          <p class="hint">Geldt voor het gekozen project en voor een nieuw startpunt.</p>
+          <div class="row">
+            <input id="brand-name" placeholder="Naam">
+            <input id="brand-color" placeholder="Kleur, bijvoorbeeld #0f6e56">
+            <input id="brand-font" placeholder="Letter">
+            <input id="brand-tone" placeholder="Toon">
+            <button id="brand-save" class="ghost" type="button">Huisstijl bewaren</button>
+          </div>
+        </details>
+        <details class="fold">
+          <summary>Oplevercheck</summary>
+          <button id="bouw-check" class="ghost" type="button">Check uitvoeren</button>
+          <ul id="bouw-check-list" class="plain"></ul>
+        </details>
+        <details class="fold">
+          <summary>Terminal</summary>
+          <p class="hint">Commando's en preview blijven hier staan.</p>
+          <pre id="bouw-terminal" class="output"></pre>
+        </details>
+        <details class="fold">
+          <summary>Gegevens en geheimen</summary>
+          <p class="hint">Een lokale database is te bekijken. Waarden uit .env gaan niet naar het model. Hier zie je alleen de namen.</p>
+          <p id="bouw-env" class="hint"></p>
+          <div class="row">
+            <select id="bouw-db"></select>
+            <button id="bouw-db-open" class="ghost" type="button">Database openen</button>
+          </div>
+          <pre id="bouw-db-out" class="output"></pre>
+        </details>
+        <details class="fold">
+          <summary>Onderdelen</summary>
+          <p class="hint">Kop, voet, formulier en knop blijven lokaal bewaard en kun je in een bestand zetten.</p>
+          <div id="bouw-parts" class="row"></div>
+        </details>
+        <details class="fold">
+          <summary>Staging en productie</summary>
+          <p class="hint">Eerst een lokale stagingmap. Productie alleen naar een map op deze computer, en pas na ja.</p>
+          <div class="row">
+            <button id="bouw-stage" class="ghost" type="button">Staging klaarzetten</button>
+            <input id="bouw-prod" placeholder="Lokale productiemap">
+            <button id="bouw-publish" class="ghost" type="button">Naar productie</button>
+          </div>
+        </details>
         <p id="bouw-msg" class="hint"></p>
       </section>
 
@@ -553,6 +562,6 @@
   </dialog>
 
   <script src="/static/help.js"></script>
-  <script src="/static/app.js?v=bouw"></script>
+  <script src="/static/app.js?v=rust"></script>
 </body>
 </html>
