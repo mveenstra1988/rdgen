@@ -505,6 +505,9 @@ def _mention(arg: str) -> dict[str, Any]:
     if not path.is_file():
         return {"reply": "Bestand niet gevonden."}
     text = path.read_text(encoding="utf-8", errors="replace")[:8000]
+    from app.bouw import redact_secrets
+
+    text = redact_secrets(path, text)
     return {"continue": f"Bestand {path.name}:\n{text}"}
 
 

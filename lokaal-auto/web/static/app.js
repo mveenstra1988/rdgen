@@ -574,6 +574,7 @@ async function sendQuestion(text, attachments, task) {
           bubble.textContent = event.text;
         } else if (event.type === "done") {
           els.title.textContent = event.chat.title;
+          if (event.changes && event.changes.length) showChatChanges(event.changes);
           if (event.reload && event.chat.id) {
             await openChat(event.chat.id);
           }
@@ -688,6 +689,7 @@ async function openEditorFile(name) {
   const file = await api("/api/file?path=" + encodeURIComponent(name));
   document.getElementById("editor-path").textContent = file.path;
   document.getElementById("editor-body").value = file.content;
+  paintEditor();
   document.getElementById("editor-msg").textContent = "";
 }
 
@@ -716,6 +718,7 @@ async function loadEditor() {
 }
 
 document.getElementById("editor-zoek").addEventListener("input", () => loadEditor());
+document.getElementById("editor-body").addEventListener("input", () => paintEditor());
 
 document.getElementById("editor-create").addEventListener("click", async () => {
   const name = document.getElementById("editor-new").value.trim();
@@ -811,7 +814,7 @@ function listenOnce() {
 function showView(name) {
   for (const view of document.querySelectorAll(".view")) view.hidden = view.id !== `view-${name}`;
   for (const btn of document.querySelectorAll(".modes button")) btn.classList.toggle("active", btn.dataset.view === name);
-  const titles = { chat: "Chat", models: "Modellen", bots: "Bots", import: "Importeren", skills: "Skills", editor: "Editor", help: "Handleiding" };
+  const titles = { chat: "Chat", models: "Modellen", bots: "Bots", import: "Importeren", skills: "Skills", editor: "Bouwen", help: "Handleiding" };
   els.title.textContent = titles[name] || "Chat";
   document.getElementById("model-wrap").hidden = name !== "chat";
   document.getElementById("new-chat").hidden = name !== "chat";
@@ -819,7 +822,10 @@ function showView(name) {
   if (name === "bots") loadBots();
   if (name === "import") loadImport();
   if (name === "skills") loadSkills();
-  if (name === "editor") loadEditor();
+  if (name === "editor") {
+    loadEditor();
+    loadBouw();
+  }
   els.rail.classList.remove("open");
 }
 
@@ -1485,6 +1491,182 @@ document.getElementById("task-save").addEventListener("click", async () => {
   });
   document.getElementById("task-text").value = "";
   await refreshTasks();
+});
+
+function paintEditor() {
+  const text = document.getElementById("editor-body").value || "";
+  const safe = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  document.getElementById("editor-hl").innerHTML = safe
+    .replace(/("[^"]*")/g, "<span style=\"color:#f0d7a2\">$1</span>")
+    .replace(/(&lt;\/?[a-zA-Z0-9-]+)/g, "<span style=\"color:#8ee0c8\">$1</span>");
+}
+
+function showChatChanges(files) {
+  const box = document.getElementById("chat-changes");
+  const preview = document.getElementById("chat-preview");
+  preview.hidden = false;
+  document.querySelector(".chat-split").classList.add("with-preview");
+  box.textContent = files.map((item) => `${item.kind}: ${item.path}`).join(" · ") || "Geen wijzigingen.";
+}
+
+async function loadBouw() {
+  const msg = document.getElementById("bouw-msg");
+  try {
+    const data = await api("/api/bouw");
+    document.getElementById("bouw-git").textContent = (data.git && data.git.text) || "Nog geen werkmap.";
+    document.getElementById("bouw-terminal").textContent = (data.terminal || []).join("\n") || "Nog geen uitvoer.";
+    document.getElementById("bouw-env").textContent = (data.env || []).length ? "Namen in .env: " + data.env.join(", ") : "Geen .env in de werkmap.";
+    const db = document.getElementById("bouw-db");
+    db.innerHTML = "";
+    for (const name of data.databases || []) {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      db.appendChild(opt);
+    }
+    const changes = document.getElementById("bouw-changes");
+    const files = (data.changes && data.changes.files) || [];
+    changes.textContent = files.length ? files.map((item) => `${item.kind}: ${item.path}`).join("\n") : "Geen open wijzigingen.";
+    const parts = document.getElementById("bouw-parts");
+    parts.innerHTML = "";
+    for (const part of data.parts || []) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ghost";
+      btn.textContent = part.name;
+      btn.addEventListener("click", () => {
+        const body = document.getElementById("editor-body");
+        body.value = (body.value ? body.value + "\n" : "") + part.html;
+        paintEditor();
+      });
+      parts.appendChild(btn);
+    }
+    if (data.preview && data.preview.url) setPreview(data.preview.url);
+  } catch (e) {
+    msg.textContent = e.message;
+  }
+}
+
+function setPreview(url) {
+  document.getElementById("bouw-frame").src = url;
+  document.getElementById("chat-frame").src = url;
+  document.getElementById("chat-preview").hidden = false;
+  document.querySelector(".chat-split").classList.add("with-preview");
+}
+
+async function bouwCall(path, body) {
+  const msg = document.getElementById("bouw-msg");
+  try {
+    const data = await api(path, { method: "POST", body: JSON.stringify(body || {}) });
+    await loadBouw();
+    await loadEditor();
+    return data;
+  } catch (e) {
+    msg.textContent = e.message;
+    return null;
+  }
+}
+
+document.getElementById("bouw-preview").addEventListener("click", async () => {
+  const data = await bouwCall("/api/bouw/preview", {});
+  if (data && data.url) setPreview(data.url + "?t=" + Date.now());
+});
+document.getElementById("bouw-preview-stop").addEventListener("click", () => bouwCall("/api/bouw/preview", { kind: "stop" }));
+document.getElementById("bouw-desktop").addEventListener("click", () => {
+  document.getElementById("bouw-frame").classList.remove("phone");
+  document.getElementById("chat-frame").classList.remove("phone");
+});
+document.getElementById("bouw-phone").addEventListener("click", () => {
+  document.getElementById("bouw-frame").classList.add("phone");
+  document.getElementById("chat-frame").classList.add("phone");
+});
+document.getElementById("bouw-shot").addEventListener("click", async () => {
+  const phone = document.getElementById("bouw-frame").classList.contains("phone");
+  const data = await bouwCall("/api/bouw/screenshot", { width: phone ? 390 : 1280 });
+  if (!data) return;
+  const img = document.getElementById("bouw-shot-img");
+  img.hidden = false;
+  img.src = data.url + "?t=" + Date.now();
+});
+for (const kind of ["website", "landing", "app"]) {
+  document.getElementById("bouw-" + kind).addEventListener("click", () => bouwCall("/api/bouw/template", { kind, name: state.projectId || "" }));
+}
+document.getElementById("bouw-keep").addEventListener("click", () => bouwCall("/api/bouw/changes", { kind: "keep" }));
+document.getElementById("bouw-revert").addEventListener("click", () => bouwCall("/api/bouw/changes", { kind: "revert" }));
+document.getElementById("bouw-git-init").addEventListener("click", () => bouwCall("/api/bouw/git", { kind: "init" }));
+document.getElementById("bouw-git-branch").addEventListener("click", () => bouwCall("/api/bouw/git", { kind: "branch", name: document.getElementById("bouw-branch").value }));
+document.getElementById("bouw-git-commit").addEventListener("click", () => bouwCall("/api/bouw/git", { kind: "commit", text: document.getElementById("bouw-commit").value }));
+document.getElementById("bouw-check").addEventListener("click", async () => {
+  const data = await bouwCall("/api/bouw/check", {});
+  const list = document.getElementById("bouw-check-list");
+  list.innerHTML = "";
+  for (const item of (data && data.items) || []) {
+    const row = document.createElement("li");
+    row.textContent = `${item.ok ? "Goed" : "Open"}: ${item.name}. ${item.detail}`;
+    list.appendChild(row);
+  }
+});
+document.getElementById("bouw-db-open").addEventListener("click", async () => {
+  const data = await bouwCall("/api/bouw/data", { database: document.getElementById("bouw-db").value });
+  document.getElementById("bouw-db-out").textContent = data ? JSON.stringify(data, null, 2) : "";
+});
+document.getElementById("bouw-stage").addEventListener("click", async () => {
+  const data = await bouwCall("/api/bouw/stage", { name: "site" });
+  if (data) document.getElementById("bouw-msg").textContent = "Staging staat in " + data.path;
+});
+document.getElementById("bouw-publish").addEventListener("click", async () => {
+  if (!window.confirm("Zet deze lokale staging naar de gekozen productiemap?")) return;
+  const data = await bouwCall("/api/bouw/publish", { path: document.getElementById("bouw-prod").value, confirm: true });
+  if (data) document.getElementById("bouw-msg").textContent = "Productie staat in " + data.path;
+});
+document.getElementById("brand-save").addEventListener("click", async () => {
+  if (!state.projectId) {
+    document.getElementById("bouw-msg").textContent = "Kies eerst een project.";
+    return;
+  }
+  const current = ((await api("/api/projects")).projects || []).find((item) => item.id === state.projectId) || {};
+  await api("/api/projects", {
+    method: "POST",
+    body: JSON.stringify({
+      id: state.projectId,
+      name: current.name || document.getElementById("project-name").value || "Project",
+      instructions: current.instructions || "",
+      memory_mode: current.memory_mode || "default",
+      files: current.files || [],
+      brand_name: document.getElementById("brand-name").value,
+      brand_color: document.getElementById("brand-color").value,
+      brand_font: document.getElementById("brand-font").value,
+      brand_tone: document.getElementById("brand-tone").value,
+    }),
+  });
+  document.getElementById("bouw-msg").textContent = "Huisstijl bewaard.";
+});
+document.getElementById("editor-zoek-run").addEventListener("click", async () => {
+  const data = await api("/api/bouw/zoek?q=" + encodeURIComponent(document.getElementById("editor-zoek").value));
+  const box = document.getElementById("editor-files");
+  box.innerHTML = "";
+  for (const hit of data.hits || []) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ghost";
+    btn.textContent = hit.path;
+    btn.addEventListener("click", () => openEditorFile(hit.path));
+    box.appendChild(btn);
+  }
+});
+document.getElementById("editor-open-chat").addEventListener("click", () => {
+  const path = document.getElementById("editor-path").textContent;
+  if (!path || path === "Kies een bestand.") return;
+  showView("chat");
+  els.input.value = `${els.input.value} @${path}`.trim();
+});
+document.getElementById("chat-preview-open").addEventListener("click", async () => {
+  const data = await api("/api/bouw/preview", { method: "POST", body: "{}" });
+  if (data.url) setPreview(data.url + "?t=" + Date.now());
+});
+document.getElementById("chat-preview-close").addEventListener("click", () => {
+  document.getElementById("chat-preview").hidden = true;
+  document.querySelector(".chat-split").classList.remove("with-preview");
 });
 
 boot();

@@ -68,6 +68,11 @@ def save_project(data: dict[str, Any]) -> dict[str, Any]:
         "leader_chat_id": str(data.get("leader_chat_id") or (current or {}).get("leader_chat_id") or ""),
         "goal": str(data.get("goal") if data.get("goal") is not None else (current or {}).get("goal") or "")[:2000],
         "status": str(data.get("status") or (current or {}).get("status") or ""),
+        "brand_name": str(data.get("brand_name") if data.get("brand_name") is not None else (current or {}).get("brand_name") or "")[:80],
+        "brand_color": str(data.get("brand_color") if data.get("brand_color") is not None else (current or {}).get("brand_color") or "")[:20],
+        "brand_ink": str(data.get("brand_ink") if data.get("brand_ink") is not None else (current or {}).get("brand_ink") or "")[:20],
+        "brand_font": str(data.get("brand_font") if data.get("brand_font") is not None else (current or {}).get("brand_font") or "")[:80],
+        "brand_tone": str(data.get("brand_tone") if data.get("brand_tone") is not None else (current or {}).get("brand_tone") or "")[:200],
         "created": (current or {}).get("created") or now,
         "updated": now,
     }
@@ -105,6 +110,17 @@ def prompt_block(project_id: str) -> str:
     if not project:
         return ""
     parts = [f"Project: {project.get('name')}"]
+    brand = []
+    if project.get("brand_name"):
+        brand.append("naam " + str(project.get("brand_name")))
+    if project.get("brand_color"):
+        brand.append("kleur " + str(project.get("brand_color")))
+    if project.get("brand_font"):
+        brand.append("letter " + str(project.get("brand_font")))
+    if project.get("brand_tone"):
+        brand.append("toon " + str(project.get("brand_tone")))
+    if brand:
+        parts.append("Huisstijl van dit project: " + ", ".join(brand) + ".")
     instructions = str(project.get("instructions") or "").strip()
     if instructions:
         parts.append("Projectinstructies:\n" + instructions)

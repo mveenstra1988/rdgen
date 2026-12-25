@@ -26,6 +26,9 @@ async def lifespan(_app: FastAPI):
     asyncio.create_task(_run_due_tasks())
     yield
     await runtime.stop_server()
+    from app import bouw
+
+    bouw.stop_preview()
 
 
 async def _run_due_tasks():
@@ -110,6 +113,11 @@ class ProjectIn(BaseModel):
     instructions: str = ""
     files: list[AttachmentIn] = []
     memory_mode: str = "default"
+    brand_name: str | None = None
+    brand_color: str | None = None
+    brand_ink: str | None = None
+    brand_font: str | None = None
+    brand_tone: str | None = None
 
 
 class MemoryIn(BaseModel):
@@ -925,3 +933,183 @@ async def drop_task(task_id: str):
 
     tasks.delete_task(task_id)
     return {"ok": True}
+
+
+def _bouw_root() -> str:
+    raw = (settings_mod.load().get("workspace") or "").strip()
+    if not raw:
+        raise HTTPException(400, "Kies eerst een werkmap.")
+    return raw
+
+
+class BouwIn(BaseModel):
+    kind: str = ""
+    name: str = ""
+    text: str = ""
+    path: str = ""
+    width: int = 1280
+    confirm: bool = False
+    database: str = ""
+    table: str = ""
+    html: str = ""
+    query: str = ""
+
+
+@app.get("/api/bouw")
+async def bouw_state():
+    from app import bouw
+
+    workspace = (settings_mod.load().get("workspace") or "").strip()
+    state = {"preview": bouw.preview_status(), "terminal": bouw.terminal(), "parts": bouw.list_parts()}
+    if workspace:
+        try:
+            state["git"] = bouw.git_status(workspace)
+            state["databases"] = bouw.databases(workspace)
+            state["env"] = bouw.env_keys(workspace)
+            state["changes"] = bouw.changes(workspace)
+        except RuntimeError as exc:
+            state["error"] = str(exc)
+    return state
+
+
+@app.post("/api/bouw/preview")
+async def bouw_preview(body: BouwIn):
+    from app import bouw
+
+    try:
+        if body.kind == "stop":
+            return bouw.stop_preview()
+        return bouw.start_preview(_bouw_root())
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/bouw/screenshot")
+async def bouw_screenshot(body: BouwIn):
+    from app import bouw
+
+    try:
+        return bouw.screenshot(_bouw_root(), 390 if body.width <= 430 else 1280)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/bouw/shot/{name}")
+async def bouw_shot(name: str):
+    from app import bouw
+
+    try:
+        return FileResponse(bouw.shot_path(name))
+    except RuntimeError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@app.post("/api/bouw/changes")
+async def bouw_changes(body: BouwIn):
+    from app import bouw
+
+    try:
+        if body.kind == "revert":
+            return bouw.revert(_bouw_root(), body.name, body.path)
+        if body.kind == "keep":
+            return bouw.keep(body.name)
+        return bouw.changes(_bouw_root(), body.name)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/bouw/git")
+async def bouw_git(body: BouwIn):
+    from app import bouw
+
+    try:
+        if body.kind == "init":
+            return bouw.git_init(_bouw_root())
+        if body.kind == "branch":
+            return bouw.git_branch(_bouw_root(), body.name)
+        if body.kind == "commit":
+            return bouw.git_commit(_bouw_root(), body.text)
+        if body.kind == "push":
+            raise RuntimeError("Push naar internet staat uit. Alles blijft lokaal.")
+        return bouw.git_status(_bouw_root())
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/bouw/template")
+async def bouw_template(body: BouwIn):
+    from app import bouw, projects
+
+    brand = {}
+    project = projects.get_project(body.name) if body.name else None
+    if project:
+        brand = {
+            "name": project.get("brand_name") or project.get("name"),
+            "color": project.get("brand_color"),
+            "ink": project.get("brand_ink"),
+            "font": project.get("brand_font"),
+        }
+    try:
+        return bouw.apply_template(_bouw_root(), body.kind, brand)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/bouw/zoek")
+async def bouw_zoek(q: str = ""):
+    from app import bouw
+
+    try:
+        return {"hits": bouw.search(_bouw_root(), q)}
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/bouw/check")
+async def bouw_check():
+    from app import bouw
+
+    try:
+        return bouw.checklist(_bouw_root())
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/bouw/data")
+async def bouw_data(body: BouwIn):
+    from app import bouw
+
+    try:
+        return bouw.table_rows(_bouw_root(), body.database, body.table)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/bouw/part")
+async def bouw_part(body: BouwIn):
+    from app import bouw
+
+    try:
+        return {"parts": bouw.save_part(body.name, body.html)}
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/bouw/stage")
+async def bouw_stage(body: BouwIn):
+    from app import bouw
+
+    try:
+        return bouw.stage(_bouw_root(), body.name or "site")
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/bouw/publish")
+async def bouw_publish(body: BouwIn):
+    from app import bouw
+
+    try:
+        return bouw.publish(_bouw_root(), body.path, body.confirm)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc

@@ -369,6 +369,11 @@ async def answer_turn(
         from app.paths import home as app_home
 
         root = tools.workspace_root(workspace) if workspace else app_home()
+        if allow_changes and workspace:
+            from app.bouw import snapshot
+
+            snapshot(workspace)
+            yield step("Eerdere stand bewaard. Daarna kun je wijzigingen houden of terugzetten.")
         for _round in range(5):
             calls = tools.parse_tools(draft)
             if not calls:
@@ -486,7 +491,13 @@ async def answer_turn(
             "customer": customer,
         }
     )
-    yield {"type": "done", "message": message, "chat": {"id": chat["id"], "title": chat["title"]}}
+    done = {"type": "done", "message": message, "chat": {"id": chat["id"], "title": chat["title"]}}
+    if allow_changes and workspace:
+        from app.bouw import changes, current_snapshot
+
+        done["snapshot"] = current_snapshot()
+        done["changes"] = changes(workspace).get("files") or []
+    yield done
 
 
 def _public_route(decision: dict[str, Any]) -> dict[str, Any]:

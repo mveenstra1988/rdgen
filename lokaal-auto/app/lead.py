@@ -37,6 +37,19 @@ def _orders(text: str, *, fallback: bool = True) -> list[tuple[str, str]]:
     ]
 
 
+def _delivery_block() -> str:
+    from app import bouw, settings as settings_mod
+
+    workspace = (settings_mod.load().get("workspace") or "").strip()
+    if not bouw.gate_needed(workspace):
+        return ""
+    report = bouw.checklist(workspace)
+    if report.get("ok"):
+        return ""
+    lines = [f"{item['name']}: {item['detail']}" for item in report.get("items") or [] if not item.get("ok")]
+    return "\n".join(lines)
+
+
 def _done(text: str) -> bool:
     for line in (text or "").splitlines():
         clean = line.strip()
@@ -155,6 +168,12 @@ async def run_project(project_id: str, goal: str, *, allow_changes: bool = False
             allow_changes=False,
         )
         if _done(review):
+            blocked = _delivery_block()
+            if blocked:
+                review = "De oplevercheck is nog niet groen.\n" + blocked
+                open_work = review
+                yield {"type": "step", "text": "De oplevercheck houdt het project open."}
+                continue
             projects.save_project({**projects.get_project(project_id), "status": "klaar"})
             shared.remember_turn({**leader, "role": ""}, goal, review)
             yield {"type": "done", "text": review, "chat_id": leader["id"], "status": "klaar"}
@@ -169,7 +188,10 @@ async def run_project(project_id: str, goal: str, *, allow_changes: bool = False
         f"Doel:\n{goal}\n\nLaatste stand:\n{open_work}",
         allow_changes=allow_changes,
     )
-    if _done(closing):
+    blocked = _delivery_block() if _done(closing) else ""
+    if blocked:
+        closing = "De oplevercheck is nog niet groen.\n" + blocked
+    elif _done(closing):
         projects.save_project({**projects.get_project(project_id), "status": "klaar"})
         shared.remember_turn({**leader, "role": ""}, goal, closing)
         yield {"type": "done", "text": closing, "chat_id": leader["id"], "status": "klaar"}

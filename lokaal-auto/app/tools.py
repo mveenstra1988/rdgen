@@ -63,7 +63,9 @@ def run_tool(root: Path, name: str, payload: dict[str, Any]) -> str:
         if not path.is_file():
             return "Bestand niet gevonden."
         text = path.read_text(encoding="utf-8", errors="replace")
-        return text[:12000]
+        from app.bouw import redact_secrets
+
+        return redact_secrets(path, text)[:12000]
     if name == "search":
         query = str(payload.get("query") or "").strip()
         if not query:
@@ -103,6 +105,9 @@ def run_tool(root: Path, name: str, payload: dict[str, Any]) -> str:
             timeout=40,
         )
         out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+        from app.bouw import note
+
+        note(f"$ {command}\nexit {proc.returncode}")
         return f"exit {proc.returncode}\n{out[:8000]}"
     return f"Onbekende tool: {name}"
 
