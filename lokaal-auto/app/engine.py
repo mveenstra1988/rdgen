@@ -96,7 +96,7 @@ def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "", work_mod
     try:
         from app.mac_rules import prompt_block as rules_block
 
-        system += "\n\n" + rules_block(workspace)
+        system += "\n\n" + rules_block(workspace, chat_hint)
     except Exception:
         system += (
             "\n\nKlantwachtwoorden resetten of wijzigen mag niet. "

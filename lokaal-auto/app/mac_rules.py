@@ -12,7 +12,7 @@ PASSWORD_BLOCK = (
 )
 
 
-def _rule_text(path: Path) -> str:
+def _rule_text(path: Path, limit: int = 1500) -> str:
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -20,7 +20,19 @@ def _rule_text(path: Path) -> str:
     if text.startswith("---"):
         parts = text.split("---", 2)
         text = parts[2] if len(parts) >= 3 else text
-    return text.strip()[:1500]
+    try:
+        from app.koppelingen import redact
+
+        text = redact(text)
+    except Exception:
+        pass
+    lines = []
+    for line in text.splitlines():
+        low = line.lower()
+        if any(word in low for word in ("password=", "token=", "secret=", "authorization:")):
+            continue
+        lines.append(line)
+    return "\n".join(lines).strip().replace("—", "-").replace("–", "-")[:limit]
 
 
 def cursor_rules(workspace: str = "") -> list[str]:
@@ -35,6 +47,46 @@ def cursor_rules(workspace: str = "") -> list[str]:
             text = _rule_text(path)
             if text:
                 found.append(path.name + ":\n" + text)
+    return found
+
+
+def imported_rules() -> list[str]:
+    found: list[str] = []
+    user_rules = Path.home() / ".cursor" / "GEBRUIKERSREGELS.md"
+    if user_rules.is_file():
+        text = _rule_text(user_rules, 4000)
+        if text:
+            found.append("GEBRUIKERSREGELS.md:\n" + text)
+    found.extend(codex_rules())
+    try:
+        from app.paths import home
+
+        folder = home() / "rules"
+        if folder.is_dir():
+            for path in sorted(folder.iterdir()):
+                if path.is_file():
+                    text = _rule_text(path, 1500)
+                    label = path.name + ":\n" + text
+                    if text and label not in found:
+                        found.append(label)
+    except Exception:
+        pass
+    return found
+
+
+def codex_rules() -> list[str]:
+    found: list[str] = []
+    folder = Path.home() / ".codex" / "rules"
+    if not folder.is_dir():
+        return found
+    for path in sorted(folder.iterdir()):
+        if not path.is_file():
+            continue
+        if path.suffix.lower() not in {".rules", ".md", ".txt"}:
+            continue
+        text = _rule_text(path, 4000)
+        if text:
+            found.append(path.name + ":\n" + text)
     return found
 
 
@@ -55,12 +107,18 @@ def hook_names() -> list[str]:
     return names
 
 
-def prompt_block(workspace: str = "") -> str:
+def prompt_block(workspace: str = "", hint: str = "") -> str:
     lines = [PASSWORD_BLOCK]
     rules = cursor_rules(workspace)
     if rules:
         lines.append("Cursor-regels op deze Mac:")
         lines.extend(rules)
+    low = (hint or "").lower()
+    if any(word in low for word in ("regel", "rules", "codex", "cursor", "afspraak", "wachtwoord")):
+        extra = imported_rules()
+        if extra:
+            lines.append("Geimporteerde regels:")
+            lines.extend(extra[:6])
     hooks = hook_names()
     if hooks:
         lines.append("Hooks op deze Mac: " + ", ".join(hooks) + ". Ze mogen de wachtwoordblokkade niet opheffen.")

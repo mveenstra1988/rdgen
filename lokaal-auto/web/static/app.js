@@ -1551,7 +1551,7 @@ async function loadImport() {
   const data = await api("/api/import/preview");
   const box = document.getElementById("import-cards");
   box.innerHTML = "";
-  const labels = { claude: "Claude", chatgpt: "ChatGPT", cursor: "Cursor" };
+  const labels = { claude: "Claude", chatgpt: "ChatGPT", codex: "Codex", cursor: "Cursor" };
   for (const [key, label] of Object.entries(labels)) {
     const card = document.createElement("article");
     card.className = "card";

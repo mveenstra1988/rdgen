@@ -36,7 +36,7 @@ def claude_memory() -> str:
     root = Path.home() / ".claude" / "projects"
     if root.is_dir():
         files = sorted(root.glob("*/memory/MEMORY.md"), key=lambda p: p.stat().st_mtime, reverse=True)
-        for path in files[:3]:
+        for path in files:
             try:
                 chunks.append(_clip(path.read_text(encoding="utf-8", errors="replace"), 1800))
             except OSError:
@@ -47,7 +47,7 @@ def claude_memory() -> str:
             chunks.append(_clip(extra.read_text(encoding="utf-8", errors="replace"), 800))
         except OSError:
             pass
-    return "\n\n".join(part for part in chunks if part.strip())
+    return _clip("\n\n".join(part for part in chunks if part.strip()), 4000)
 
 
 def codex_memory() -> str:
@@ -125,6 +125,20 @@ def needed(hint: str) -> bool:
         "kluis",
     )
     return any(word in low for word in words)
+
+
+def stored_memory() -> str:
+    blocks = []
+    claude = claude_memory()
+    if claude:
+        blocks.append("Claude-geheugen:\n" + claude)
+    codex = codex_memory()
+    if codex:
+        blocks.append("Codex-geheugen:\n" + codex)
+    personal = personal_memory("geheugen project")
+    if personal:
+        blocks.append("Persoonlijk geheugen:\n" + personal)
+    return "\n\n".join(blocks).strip()
 
 
 def prompt_block(hint: str = "") -> str:

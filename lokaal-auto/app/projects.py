@@ -75,6 +75,8 @@ def save_project(data: dict[str, Any]) -> dict[str, Any]:
         "brand_tone": str(data.get("brand_tone") if data.get("brand_tone") is not None else (current or {}).get("brand_tone") or "")[:200],
         "customer": bool(data.get("customer") if data.get("customer") is not None else (current or {}).get("customer")),
         "dossier": data.get("dossier") if isinstance(data.get("dossier"), dict) else (current or {}).get("dossier") or {},
+        "source": str(data.get("source") or (current or {}).get("source") or ""),
+        "origin": str(data.get("origin") or (current or {}).get("origin") or ""),
         "created": (current or {}).get("created") or now,
         "updated": now,
     }
@@ -108,6 +110,56 @@ def save_project(data: dict[str, Any]) -> dict[str, Any]:
 
 def delete_project(project_id: str) -> None:
     _write([item for item in _read() if not (isinstance(item, dict) and item.get("id") == project_id)])
+
+
+def existing_origins() -> set[str]:
+    found = set()
+    for item in _read():
+        if isinstance(item, dict) and item.get("origin"):
+            found.add(str(item.get("origin")))
+    return found
+
+
+def upsert_projects(new_items: list[dict[str, Any]]) -> int:
+    items = _read()
+    origins = existing_origins()
+    added = 0
+    now = time.time()
+    for data in new_items:
+        if not isinstance(data, dict):
+            continue
+        origin = str(data.get("origin") or "")
+        if origin and origin in origins:
+            continue
+        name = str(data.get("name") or "Project").strip()[:80] or "Project"
+        project = {
+            "id": str(data.get("id") or uuid.uuid4().hex[:10]),
+            "name": name,
+            "instructions": str(data.get("instructions") or "")[:8000],
+            "files": [],
+            "memory_mode": "default",
+            "leader_chat_id": "",
+            "goal": "",
+            "status": "",
+            "brand_name": "",
+            "brand_color": "",
+            "brand_ink": "",
+            "brand_font": "",
+            "brand_tone": "",
+            "customer": False,
+            "dossier": {},
+            "source": str(data.get("source") or ""),
+            "origin": origin,
+            "created": now,
+            "updated": now,
+        }
+        items.append(project)
+        added += 1
+        if origin:
+            origins.add(origin)
+    if added:
+        _write(items)
+    return added
 
 
 def prompt_block(project_id: str, question: str = "") -> str:

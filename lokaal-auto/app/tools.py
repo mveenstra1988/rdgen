@@ -267,7 +267,14 @@ def memory_write(text: str) -> str:
     from app.paths import home
 
     path = home() / "memory.md"
-    path.write_text((text or "").strip()[:8000] + ("\n" if text.strip() else ""), encoding="utf-8")
+    clean = (text or "").strip()
+    try:
+        from app.koppelingen import redact
+
+        clean = redact(clean)
+    except Exception:
+        pass
+    path.write_text(clean[:8000] + ("\n" if clean else ""), encoding="utf-8")
     return "Geheugen bewaard."
 
 

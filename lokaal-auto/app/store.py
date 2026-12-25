@@ -122,6 +122,35 @@ def save_chat(chat: dict[str, Any]) -> dict[str, Any]:
     return chat
 
 
+def existing_origins() -> set[str]:
+    found = set()
+    for chat in _all():
+        if isinstance(chat, dict) and chat.get("origin"):
+            found.add(str(chat.get("origin")))
+    return found
+
+
+def upsert_chats(new_chats: list[dict[str, Any]]) -> int:
+    chats = _all()
+    origins = existing_origins()
+    added = 0
+    now = time.time()
+    for chat in new_chats:
+        if not isinstance(chat, dict) or not chat.get("messages"):
+            continue
+        origin = str(chat.get("origin") or "")
+        if origin and origin in origins:
+            continue
+        chat["updated"] = chat.get("updated") or now
+        chats.append(chat)
+        added += 1
+        if origin:
+            origins.add(origin)
+    if added:
+        _write(chats_path(), chats)
+    return added
+
+
 def delete_chat(chat_id: str) -> None:
     chats = [c for c in _all() if not (isinstance(c, dict) and c.get("id") == chat_id)]
     _write(chats_path(), chats)

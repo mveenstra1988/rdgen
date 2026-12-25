@@ -104,6 +104,7 @@ def _skill_roots() -> list[tuple[Path, str]]:
         (HOME / ".cursor" / "skills-cursor", "cursor"),
         (HOME / ".cursor" / "plugins", "cursor"),
         (HOME / ".codex" / "skills", "codex"),
+        (HOME / ".codex" / "plugins", "codex"),
         (HOME / ".agents" / "skills", "agents"),
         (HOME / ".gemini" / "skills", "gemini"),
         (HOME / ".claude" / "commands", "claude"),
