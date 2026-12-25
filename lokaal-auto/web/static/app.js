@@ -90,6 +90,14 @@ function addMessage(msg) {
   const steps = msg.steps || msg.route?.steps || [];
   for (const step of steps) addStep(wrap, step);
   foldSteps(wrap, Boolean(msg.content));
+  const imageHit = String(msg.content || "").match(/\/api\/images\/[A-Za-z0-9._-]+/);
+  if (imageHit) {
+    const img = document.createElement("img");
+    img.src = imageHit[0];
+    img.alt = "Beeld uit deze chat";
+    img.className = "chat-image";
+    wrap.appendChild(img);
+  }
   if (msg.role === "user" && msg.id) {
     const edit = document.createElement("button");
     edit.type = "button";
@@ -302,12 +310,15 @@ async function openChat(id) {
   document.getElementById("chat-rules").value = chat.rules || "";
   document.getElementById("resume-chat").hidden = !chat.resume;
   els.title.textContent = chat.title || "Nieuwe chat";
+  document.getElementById("made-image").hidden = true;
+  document.getElementById("live-changes").hidden = true;
   await refreshContext();
   els.thread.innerHTML = "";
   if (!chat.messages.length) showEmpty();
   for (const msg of chat.messages) addMessage(msg);
   els.rail.classList.remove("open");
   await refreshProjects();
+  await refreshContext();
   await refreshChats();
 }
 
@@ -728,7 +739,23 @@ async function sendQuestion(text, attachments, task) {
         const line = part.split("\n").find((l) => l.startsWith("data:"));
         if (!line) continue;
         const event = JSON.parse(line.slice(5).trim());
-        if (event.type === "change") {
+        if (event.type === "rules") {
+          document.getElementById("chat-rules").value = event.text || "";
+        } else if (event.type === "pack") {
+          const fold = document.getElementById("pack-fold");
+          fold.hidden = false;
+          document.getElementById("pack-body").textContent = event.text || "";
+        } else if (event.type === "image") {
+          const img = document.createElement("img");
+          img.src = event.url;
+          img.alt = event.text || "Beeld";
+          img.className = "chat-image";
+          pending.appendChild(img);
+          const made = document.getElementById("made-image");
+          made.hidden = false;
+          made.src = event.url;
+          addStep(pending, event.text || "Beeld gemaakt in deze chat.");
+        } else if (event.type === "change") {
           const box = document.getElementById("live-changes");
           box.hidden = false;
           document.getElementById("live-changes-body").textContent = (event.path || "") + "\n" + (event.text || "");
@@ -1021,8 +1048,13 @@ async function refreshContext() {
     ? `Gesprek ${data.full}% vol. Oudere beurten worden ingekort.`
     : `Gesprek ${data.full}% vol.`;
   document.getElementById("resume-chat").hidden = !data.resume;
+  if (data.rules) document.getElementById("chat-rules").value = data.rules;
   if (data.carried && data.carried.length) {
     document.getElementById("project-carry").textContent = "Dit gesprek krijgt mee: " + data.carried.join(", ");
+  }
+  if (data.carried_text) {
+    document.getElementById("pack-fold").hidden = false;
+    document.getElementById("pack-body").textContent = data.carried_text;
   }
 }
 
@@ -1045,7 +1077,9 @@ document.getElementById("resume-chat").addEventListener("click", async () => {
   if (!state.chatId) return;
   const data = await api(`/api/chats/${state.chatId}/context`);
   if (!data.resume) return;
-  els.input.value = data.resume;
+  els.input.value = data.resume_partial
+    ? data.resume + "\n\nGa verder vanaf dit onafgemaakte antwoord:\n" + data.resume_partial
+    : data.resume;
   document.getElementById("composer").requestSubmit();
 });
 

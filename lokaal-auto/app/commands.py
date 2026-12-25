@@ -270,24 +270,70 @@ def run(chat: dict[str, Any], name: str, arg: str, *, customer: bool = False) ->
     return {"reply": f"Onbekend commando: /{name}. Typ /help voor de lijst."}
 
 
+FACT_MARKERS = (
+    "moet",
+    "niet",
+    "altijd",
+    "nooit",
+    "besloten",
+    "afspraak",
+    "voortaan",
+    "vanaf nu",
+    "onthoud",
+    "corrigeer",
+    "klopt niet",
+    "bedoelde",
+    "bestand",
+    ".html",
+    ".css",
+    ".py",
+    ".js",
+    ".md",
+    ".json",
+)
+
+
+def update_brief(chat: dict[str, Any]) -> str:
+    facts: list[str] = []
+    seen: set[str] = set()
+    for line in str(chat.get("brief") or "").splitlines():
+        clean = " ".join(line.split())
+        if clean and clean not in seen and not clean.startswith("Samenvatting"):
+            facts.append(clean[:500])
+            seen.add(clean)
+    for msg in chat.get("messages") or []:
+        if msg.get("role") not in {"user", "assistant"}:
+            continue
+        text = " ".join(str(msg.get("content") or "").split())
+        if not text or text.startswith("Samenvatting van eerder"):
+            continue
+        low = text.lower()
+        keep = msg.get("role") == "user" or any(marker in low for marker in FACT_MARKERS)
+        if not keep:
+            continue
+        role = "Vraag" if msg.get("role") == "user" else "Besluit"
+        line = f"{role}: {text[:500]}"
+        if line not in seen:
+            facts.append(line)
+            seen.add(line)
+    brief = "\n".join(facts)[-8000:]
+    chat["brief"] = brief
+    return brief
+
+
 def _compact(chat: dict[str, Any], focus: str) -> str:
     messages = [msg for msg in chat.get("messages") or [] if msg.get("role") in {"user", "assistant"}]
     if len(messages) <= 4:
         return "Dit gesprek is nog kort. Er valt niets in te korten."
-    older = messages[:-4]
-    recent = messages[-4:]
-    lines = []
-    for msg in older:
-        role = "Jij" if msg.get("role") == "user" else "Antwoord"
-        snippet = " ".join(str(msg.get("content") or "").split())[:160]
-        lines.append(f"{role}: {snippet}")
+    update_brief(chat)
+    recent = messages[-6:]
     note = "Samenvatting van eerder in dit gesprek"
     if focus:
         note += f" ({focus})"
-    note += ":\n" + "\n".join(lines[:30])
-    chat["messages"] = [{"id": uuid.uuid4().hex[:10], "role": "assistant", "content": note}, *recent]
+    note += "\nVastgelegd:\n" + (chat.get("brief") or "Geen extra punten.")
+    chat["messages"] = [{"id": uuid.uuid4().hex[:10], "role": "assistant", "content": note[:8000]}, *recent]
     store.save_chat(chat)
-    return "Het gesprek is ingekort. De laatste beurten staan er nog."
+    return "Het gesprek is ingekort. Vragen, besluiten, bestanden en correcties blijven vastgelegd."
 
 
 def _init() -> str:

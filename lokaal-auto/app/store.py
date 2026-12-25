@@ -97,6 +97,9 @@ def create_chat(
         "pinned": False,
         "rules": "",
         "resume": "",
+        "resume_partial": "",
+        "brief": "",
+        "last_pack": "",
         "approve_once": False,
     }
     chats.append(chat)

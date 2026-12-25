@@ -505,12 +505,17 @@ def _transcript(messages: list[dict[str, str]], *, agent: bool = False) -> str:
         "Je bent een zorgvuldige assistent. Antwoord alleen op de laatste vraag.",
         "Gebruik je eigen tools voor bestanden, zoeken en commando's." if agent else "Wijzig geen bestanden en voer geen commando's uit.",
         "Blijf binnen de werkmap. Open geen bestanden met klantgegevens.",
+        "Gebruik de meegegeven projectgegevens, afspraken en vastgelegde punten.",
         "",
     ]
-    for msg in messages[-12:]:
+    system = "\n\n".join(m.get("content") or "" for m in messages if m.get("role") == "system")
+    if system:
+        lines.append("Meegegeven gegevens:")
+        lines.append(system[:12000])
+        lines.append("")
+    kept = [msg for msg in messages if msg.get("role") in {"user", "assistant"}]
+    for msg in kept[-20:]:
         role = "Gebruiker" if msg.get("role") == "user" else "Assistent"
-        if msg.get("role") == "system":
-            continue
         lines.append(f"{role}: {msg.get('content') or ''}")
     return "\n".join(lines)
 

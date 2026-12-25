@@ -44,6 +44,9 @@ def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[
     rules = str(chat.get("rules") or "").strip()
     if rules:
         system += "\n\nAfspraken van dit gesprek. Die blijven gelden:\n" + rules
+    brief = str(chat.get("brief") or "").strip()
+    if brief:
+        system += "\n\nVastgelegd uit eerdere beurten. Gebruik deze punten:\n" + brief
     system += (
         "\n\nHoud je aan de vraag. Herschrijf geen werkende code die niet gevraagd is. "
         "Maak geen extra bestanden. Commit en push doe je alleen als de gebruiker dat vraagt."
@@ -65,7 +68,11 @@ def _history(chat: dict[str, Any], workspace: str, chat_hint: str = "") -> list[
     project = get_project(project_id)
     project_text = project_prompt(project_id)
     if project_text:
-        system += "\n\n" + project_text
+        system += (
+            "\n\n"
+            + project_text
+            + "\n\nGebruik deze projectgegevens in het antwoord als de vraag over dit project, de site, de huisstijl of de bestanden gaat."
+        )
     notes = workspace_notes()
     if notes:
         system += "\n\n" + notes
@@ -264,15 +271,27 @@ async def answer_turn(
         messages = [msg for msg in chat.get("messages") or [] if msg.get("role") in {"user", "assistant"}]
         chars = sum(len(str(msg.get("content") or "")) for msg in messages)
         if len(messages) > 12 or chars > 12000:
-            from app.commands import _compact
+            from app.commands import _compact, update_brief
 
+            update_brief(chat)
+            store.save_chat(chat)
             _compact(chat, "automatisch")
             chat = store.get_chat(chat_id) or chat
-            yield step("Het gesprek was lang. Oudere beurten zijn samengevat. De afspraken blijven staan.")
+            yield step("Het gesprek was lang. Vragen, besluiten, bestanden en correcties blijven vastgelegd.")
+    if not side:
+        from app.commands import update_brief
+
+        update_brief(chat)
+        store.save_chat(chat)
     from app import adapt
 
     if not side and adapt.wants(user_asked):
         adapt.apply_from_chat(chat, user_asked, customer=customer, allow_changes=allow_changes)
+    if not side and not chat.get("incognito"):
+        saved_rule = _remember_rule(chat, user_asked)
+        if saved_rule:
+            yield step("Afspraak bewaard voor dit gesprek.")
+            yield {"type": "rules", "text": chat.get("rules") or ""}
 
     from app.intent import classify
 
@@ -307,6 +326,11 @@ async def answer_turn(
 
     workspace = (settings_mod.load().get("workspace") or "").strip()
     history = _history(chat, workspace, text)
+    pack = history[0]["content"]
+    chat["last_pack"] = pack[:8000]
+    store.save_chat(chat)
+    yield {"type": "pack", "text": pack[:4000]}
+    yield step("Deze vraag krijgt de vastgelegde gegevens mee.")
     from app import adapt
 
     self_turn = adapt.wants_code(user_asked) and chat.get("role") not in {"leider", "sub"} and not customer and not chat.get("incognito")
@@ -326,6 +350,7 @@ async def answer_turn(
         yield step("Privacyfilter vond geen klantgegevens.")
     errors: list[str] = []
     draft = ""
+    partial = ""
     used = decision["model"]
     chain = [decision["model"], *decision.get("fallbacks", [])]
     mode = (work_mode or "agent").strip().lower()
@@ -337,12 +362,23 @@ async def answer_turn(
     yield step(f"Modus: {mode}.")
     for choice in chain:
         choice = {**choice, "work_mode": mode}
+        attempt = list(history)
+        if partial:
+            attempt.append({"role": "assistant", "content": scrambler.scramble(partial) if scrambler else partial})
+            attempt.append(
+                {
+                    "role": "user",
+                    "content": "Het vorige model stopte. Maak dit antwoord af en gooi niet weg wat al klopt:\n" + partial,
+                }
+            )
         try:
             draft = ""
             yield step(f"{choice.get('label')} is bezig.")
             saw_text = False
-            async for piece in providers.stream_model(choice, history):
+            async for piece in providers.stream_model(choice, attempt):
                 draft += piece
+                if draft.strip():
+                    partial = draft
                 if not saw_text:
                     saw_text = True
                     yield step("Antwoord komt binnen.")
@@ -350,18 +386,28 @@ async def answer_turn(
             draft = restore(draft.strip(), scrambler)
             if not draft:
                 raise RuntimeError("Leeg antwoord")
+            if _looks_limited(draft):
+                raise RuntimeError("limiet: " + draft[:180])
             used = choice
             break
         except Exception as exc:
             errors.append(f"{choice.get('label')}: {exc}")
+            if draft.strip():
+                partial = restore(draft.strip(), scrambler)
             draft = ""
-            yield step(f"{choice.get('label')} lukte niet. Volgende model.")
+            detail = str(exc).lower()
+            if any(word in detail for word in ("limit", "limiet", "429", "quota", "rate")):
+                yield step(f"{choice.get('label')} zit aan een limiet. De vraag en het halve antwoord gaan door naar het volgende model.")
+            else:
+                yield step(f"{choice.get('label')} lukte niet. Volgende model.")
     if not draft:
-        draft = "Geen model gaf antwoord. " + " | ".join(errors[-3:])
+        kept = partial.strip()
+        draft = (kept + "\n\n" if kept else "") + "Geen model gaf antwoord. " + " | ".join(errors[-3:])
         chat["resume"] = user_asked
+        chat["resume_partial"] = kept
         store.save_chat(chat)
         yield step(draft)
-        yield step("De vraag is bewaard. Druk op Hervat om verder te gaan.")
+        yield step("De vraag en het onafgemaakte antwoord zijn bewaard. Druk op Hervat om verder te gaan.")
     elif together:
         notes = [f"{used.get('label')}:\n{draft}"]
         for choice in chain:
@@ -386,7 +432,7 @@ async def answer_turn(
             except Exception:
                 yield step("Samenvoegen lukte niet. Het eerste antwoord bleef staan.")
 
-    if workspace or self_turn or "TOOL " in draft:
+    if "Geen model gaf antwoord" not in draft and (workspace or self_turn or "TOOL " in draft):
         from app.paths import home as app_home
 
         root = tools.workspace_root(workspace) if workspace else app_home()
@@ -451,6 +497,46 @@ async def answer_turn(
             yield step("Tooluitslag gaat terug naar het model.")
             draft = restore(await _collect(used, history), scrambler)
             yield {"type": "replace", "text": draft}
+        if allow_changes and workspace:
+            from app.bouw import changes, current_snapshot
+            from app.paths import home as snap_home
+
+            snap_id = current_snapshot()
+            folder = snap_home() / "snapshots" / snap_id
+            for item in changes(workspace).get("files") or []:
+                path = str(item.get("path") or "")
+                target = root / path
+                before_path = folder / path
+                before = before_path.read_text(encoding="utf-8", errors="replace") if before_path.is_file() else ""
+                after = target.read_text(encoding="utf-8", errors="replace") if target.is_file() else ""
+                yield {"type": "change", "path": path, "text": item.get("kind", "") + "\n" + _short_diff(before, after)}
+                yield step("Gewijzigd: " + path)
+
+    asked_low = user_asked.lower()
+    wants_diagram = any(
+        phrase in asked_low
+        for phrase in ("maak een diagram", "diagram van", "teken een diagram", "stroomschema", "flowchart")
+    )
+    wants_image = any(
+        phrase in asked_low
+        for phrase in ("maak een beeld", "maak een afbeelding", "teken een afbeelding", "afbeelding van")
+    )
+    picture = None
+    if wants_diagram:
+        from app.beeld import make_diagram
+
+        picture = make_diagram(user_asked)
+        yield {"type": "image", "url": picture["url"], "text": "Diagram gemaakt in deze chat."}
+        yield step("Diagram gemaakt in deze chat.")
+    elif wants_image:
+        from app.beeld import make_image
+
+        picture = await make_image(user_asked)
+        yield {"type": "image", "url": picture["url"], "text": picture.get("detail") or "Beeld gemaakt in deze chat."}
+        yield step("Beeld gemaakt in deze chat.")
+    if picture:
+        draft = draft.rstrip() + "\n\n" + str(picture.get("url") or "")
+        yield {"type": "replace", "text": draft}
 
     review_note = ""
     cfg = settings_mod.load()
@@ -480,6 +566,9 @@ async def answer_turn(
                     review_note = f"Nagekeken door {reviewer.get('label')}, concept bleef staan."
             except Exception:
                 review_note = "Nakijken lukte niet, eerste antwoord bleef staan."
+    if picture and picture.get("url") and str(picture.get("url")) not in draft:
+        draft = draft.rstrip() + "\n\n" + str(picture.get("url"))
+        yield {"type": "replace", "text": draft}
 
     route = _public_route(decision)
     route["model_id"] = used.get("id")
@@ -487,6 +576,11 @@ async def answer_turn(
     route["provider"] = used.get("provider")
     if used.get("id") != decision["model"].get("id"):
         route["reason"] = f"Eerste keuze lukte niet. Daarna: {used.get('label')}."
+    filled, fill_note = _fill_project_gaps(chat, user_asked, draft)
+    if fill_note:
+        draft = filled
+        yield step(fill_note)
+        yield {"type": "replace", "text": draft}
     if privacy.get("redacted"):
         yield step("Versleutelde gegevens zijn in het antwoord teruggezet.")
     if not side:
@@ -507,9 +601,13 @@ async def answer_turn(
         "steps": steps,
     }
     if not side:
-        if not draft.startswith("Geen model gaf antwoord"):
+        if "Geen model gaf antwoord" not in draft:
             chat["resume"] = ""
+            chat["resume_partial"] = ""
+        from app.commands import update_brief
+
         chat["messages"].append(message)
+        update_brief(chat)
         store.save_chat(chat)
         from app.shared import remember_turn
 
@@ -540,12 +638,109 @@ async def answer_turn(
     yield done
 
 
+def _remember_rule(chat: dict[str, Any], asked: str) -> str:
+    low = (asked or "").lower()
+    markers = (
+        "voortaan",
+        "vanaf nu",
+        "onthoud",
+        "afspraak",
+        "houd je aan",
+        "noem altijd",
+        "gebruik altijd",
+        "schrijf altijd",
+        "doe nooit",
+        "nooit meer",
+    )
+    if not any(marker in low for marker in markers):
+        return ""
+    line = " ".join(asked.split())[:300]
+    current = str(chat.get("rules") or "").strip()
+    if line in current:
+        return ""
+    chat["rules"] = (current + "\n" + line).strip()[:2000]
+    store.save_chat(chat)
+    return line
+
+
+def _looks_limited(text: str) -> bool:
+    low = (text or "").lower()
+    if len(text or "") > 400:
+        return False
+    return any(
+        phrase in low
+        for phrase in (
+            "rate limit",
+            "usage limit",
+            "limiet bereikt",
+            "quota",
+            "too many requests",
+            "hit your limit",
+            "try again later",
+        )
+    )
+
+
+def _fill_project_gaps(chat: dict[str, Any], asked: str, draft: str) -> tuple[str, str]:
+    from app.projects import get_project
+
+    project = get_project(str(chat.get("project_id") or ""))
+    if not project:
+        return draft, ""
+    low = (asked or "").lower()
+    if not any(word in low for word in ("project", "kleur", "huisstijl", "site", "ontwerp", "letter", "naam")):
+        return draft, ""
+    missing = []
+    for key, label in (("brand_name", "naam"), ("brand_color", "kleur"), ("brand_font", "letter"), ("brand_tone", "toon")):
+        value = str(project.get(key) or "").strip()
+        if value and value not in draft:
+            missing.append(f"{label} {value}")
+    instructions = str(project.get("instructions") or "").strip()
+    if instructions and instructions[:40] not in draft and any(word in low for word in ("project", "instructie", "afspraak")):
+        missing.append(instructions[:240])
+    if not missing:
+        return draft, ""
+    return draft.rstrip() + "\n\nProjectgegevens: " + "; ".join(missing) + ".", "Ontbrekende projectgegevens zijn aangevuld."
+
+
+def _mentioned_files(asked: str) -> list[str]:
+    found = []
+    for part in (asked or "").replace(",", " ").replace(";", " ").split():
+        clean = part.strip(".,:()[]\"'")
+        if "." in clean and "/" not in clean[:1]:
+            found.append(clean)
+        elif "/" in clean:
+            found.append(clean)
+    return found
+
+
+def _run_writes(command: str) -> bool:
+    import re
+
+    low = command.lower()
+    if re.search(r"(^|[\s;|&])(rm|mv|cp|tee|truncate|dd|chmod|chown|touch|mkdir|install|rsync)\b", low):
+        return True
+    if re.search(r"(^|[^<])>(?!>)|>>|sed\s+-i|perl\s+-i", command):
+        return True
+    if re.search(r"\b(python3?|node|ruby|perl)\b.*\b(open|write|unlink|remove)\b", low):
+        return True
+    return False
+
+
 def _scope_block(name: str, payload: dict[str, Any], asked: str, root, scope_files: bool) -> str:
     if name == "run":
         command = str(payload.get("command") or "")
         low = command.lower()
         if ("git commit" in low or "git push" in low) and "commit" not in asked.lower() and "push" not in asked.lower():
             return "run: Commit of push doe ik alleen als je dat vraagt."
+        if scope_files and _run_writes(command):
+            names = _mentioned_files(asked)
+            if not names or not any(item in command for item in names):
+                return "run: Dit commando wijzigt bestanden die niet in de vraag staan."
+            for item in names:
+                target = root / item
+                if target.is_file() and item not in asked and Path(item).name not in asked:
+                    return "run: Dit commando wijzigt een bestand dat niet in de vraag staat."
     if name != "write_file" or not scope_files:
         return ""
     rel = str(payload.get("path") or "").strip()
@@ -553,9 +748,18 @@ def _scope_block(name: str, payload: dict[str, Any], asked: str, root, scope_fil
         return ""
     mentioned = rel in asked or Path(rel).name in asked
     target = root / rel
-    build = any(word in asked.lower() for word in ("maak", "bouw", "schrijf", "nieuw", "website", "app"))
-    if target.is_file() and not mentioned and not build:
-        return f"write_file: {rel} staat niet in de vraag. Zet Alleen genoemde bestanden uit als dit bestand toch moet wijzigen."
+    creating = any(word in asked.lower() for word in ("maak", "bouw", "schrijf", "nieuw bestand", "nieuw "))
+    if target.is_file() and not mentioned:
+        return f"write_file: {rel} staat niet in de vraag. Een bestaand bestand wijzig ik alleen als je het noemt."
+    if not target.exists() and not mentioned and not creating:
+        return f"write_file: {rel} is niet gevraagd."
+    if target.is_file() and mentioned:
+        old = target.read_text(encoding="utf-8", errors="replace")
+        new = str(payload.get("content") or "")
+        asked_low = asked.lower()
+        allowed_grow = any(word in asked_low for word in ("schrijf", "herschrijf", "vervang", "overschrijf", "voeg", "uitbreid", "nieuw"))
+        if old and len(new) > len(old) * 2 + 400 and not allowed_grow:
+            return f"write_file: {rel} krijgt extra tekst die niet gevraagd is. Zeg schrijf of voeg toe als dat de bedoeling is."
     return ""
 
 

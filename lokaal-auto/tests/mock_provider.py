@@ -41,11 +41,21 @@ def make_handler(name: str, model: str, fail_keys: set[str] | None = None):
             except json.JSONDecodeError:
                 body = {}
             asked = ""
+            system = ""
             for msg in body.get("messages") or []:
                 if msg.get("role") == "user":
                     asked = msg.get("content") or ""
-            if "Schrijf index.html met de tekst Nieuw" in asked:
+                if msg.get("role") == "system":
+                    system = msg.get("content") or ""
+            if "LIMIET-PROEF" in asked:
+                self._send(429, b'{"error":"rate limit"}')
+                return
+            if "HALF-ANTWOORD" in asked and "Maak dit antwoord af" not in asked:
+                text = "Eerste helft van het antwoord. usage limit"
+            elif "Schrijf index.html met de tekst Nieuw" in asked:
                 text = 'TOOL write_file {"path":"index.html","content":"<h1>Nieuw</h1>"}'
+            elif "Wijzig stijl.css via een commando" in asked:
+                text = 'TOOL run {"command":"printf \'body{color:red}\' > stijl.css"}'
             elif "Pas de app zelf aan en schrijf zelf/web/aanpas-proef.txt" in asked:
                 text = 'TOOL write_file {"path":"zelf/web/aanpas-proef.txt","content":"aangepast"}'
             elif "Rond het project nu zelf af" in asked:

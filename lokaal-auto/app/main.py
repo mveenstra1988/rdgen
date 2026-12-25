@@ -664,6 +664,18 @@ async def chat_context(chat_id: str):
         carried.append("Geheugen: " + ("alleen dit project" if project.get("memory_mode") == "project" else "gewoon"))
     if chat.get("rules"):
         carried.append("Afspraken van dit gesprek")
+    if chat.get("brief"):
+        carried.append("Vastgelegde punten uit eerdere beurten")
+    carried_text = str(chat.get("last_pack") or "")
+    if not carried_text:
+        parts = []
+        if chat.get("rules"):
+            parts.append("Afspraken van dit gesprek:\n" + str(chat.get("rules")))
+        if chat.get("brief"):
+            parts.append("Vastgelegd:\n" + str(chat.get("brief")))
+        if project:
+            parts.append(projects.prompt_block(str(project.get("id") or "")))
+        carried_text = "\n\n".join(part for part in parts if part)
     return {
         "messages": len(messages),
         "chars": chars,
@@ -671,6 +683,9 @@ async def chat_context(chat_id: str):
         "carried": carried,
         "rules": chat.get("rules") or "",
         "resume": chat.get("resume") or "",
+        "resume_partial": chat.get("resume_partial") or "",
+        "brief": chat.get("brief") or "",
+        "carried_text": carried_text[:4000],
     }
 
 

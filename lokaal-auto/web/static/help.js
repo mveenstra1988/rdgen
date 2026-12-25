@@ -7,7 +7,7 @@ const HELP = [
   {
     id: "help-chat",
     title: "Chat",
-    body: "Typ een vraag en druk op Stuur. Auto kiest bij elke vraag opnieuw het model. Korte vragen gaan naar een lokaal model als dat klaarstaat. Code, tekst en zoekvragen gaan naar het sterkste gekoppelde model. Tijdens het antwoord zie je de tussenstappen. Daarna klappen ze dicht tot één regel, en je opent ze weer als je wilt. Een vraag stopt niet als één model mislukt. Als geen model antwoordt, blijft de vraag staan en kun je Hervat drukken. Een lang gesprek wordt vanzelf ingekort. De afspraken van het gesprek blijven bij elke vraag staan. Bijlage stuurt tekst, pdf, Word, Excel, PowerPoint of een afbeelding mee. Bestand uit werkmap, Spreken, Klantwerk en Uitleg staan bij Meer opties. Typ / voor de commando's.",
+    body: "Typ een vraag en druk op Stuur. Auto kiest bij elke vraag opnieuw het model. Korte vragen gaan naar een lokaal model als dat klaarstaat. Code, tekst en zoekvragen gaan naar het sterkste gekoppelde model. Tijdens het antwoord zie je de tussenstappen. Daarna klappen ze dicht tot één regel, en je opent ze weer als je wilt. Een vraag stopt niet als één model mislukt. Als geen model antwoordt, blijft de vraag staan en kun je Hervat drukken. Een lang gesprek wordt vanzelf ingekort. Vragen, besluiten, bestanden en correcties blijven vastgelegd. Een afspraak die je in de chat zegt, bijvoorbeeld met voortaan of vanaf nu, blijft bij dit gesprek staan. Onder Wat deze vraag meekrijgt zie je de tekst die bij die vraag is meegestuurd. Een wijziging via een commando verschijnt ook meteen. Vraag je om een diagram of een beeld, dan maakt de chat dat zelf. Bijlage stuurt tekst, pdf, Word, Excel, PowerPoint of een afbeelding mee. Bestand uit werkmap, Spreken, Klantwerk en Uitleg staan bij Meer opties. Typ / voor de commando's.",
   },
   {
     id: "help-mode",
@@ -42,7 +42,7 @@ const HELP = [
   {
     id: "help-accounts",
     title: "Abonnementen",
-    body: "De app gebruikt alleen abonnementen. Er worden geen sleutels gevraagd. Claude loopt via claude, ChatGPT via codex, Cursor via agent, Gemini via agy, en Grok via grok login. Een extra abonnement van dezelfde aanbieder krijgt een eigen map. Jij logt zelf in met het getoonde commando. Antigravity houdt één login per computer. Bij een limiet neemt het volgende abonnement het over. Een login in de browser is niet genoeg.",
+    body: "De app gebruikt alleen abonnementen. Er worden geen sleutels gevraagd. Claude loopt via claude, ChatGPT via codex, Cursor via agent, Gemini via agy, en Grok via grok login. Een extra abonnement van dezelfde aanbieder krijgt een eigen map. Jij logt zelf in met het getoonde commando. Antigravity houdt één login per computer. Bij een limiet neemt het volgende abonnement het over. De vraag en een half antwoord blijven bewaard. Hervat gaat daarmee verder. De limiet van het abonnement zelf blijft bij Claude, ChatGPT of Cursor. Een login in de browser is niet genoeg.",
   },
   {
     id: "help-phone",

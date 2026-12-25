@@ -94,9 +94,15 @@ def make_diagram(prompt: str) -> dict[str, str]:
     from PIL import Image, ImageDraw, ImageFont
 
     text = _clean_prompt(prompt)
-    parts = [part.strip() for part in re_split(text) if part.strip()][:6] or [text[:40]]
+    title = text
+    for prefix in ("maak een diagram van", "maak een diagram", "diagram van", "teken een diagram", "stroomschema van", "stroomschema"):
+        if title.lower().startswith(prefix):
+            title = title[len(prefix):].strip(" :,-")
+            break
+    parts = [part.strip(" .") for part in re_split(title or text) if part.strip(" .")][:8] or [text[:40]]
     path = _images_dir() / (uuid.uuid4().hex[:10] + ".png")
-    image = Image.new("RGB", (960, 540), (247, 244, 238))
+    height = 120 + len(parts) * 92
+    image = Image.new("RGB", (1100, max(420, height)), (247, 244, 238))
     draw = ImageDraw.Draw(image)
     font_path = next(
         (
@@ -109,19 +115,22 @@ def make_diagram(prompt: str) -> dict[str, str]:
         ),
         "",
     )
-    font = ImageFont.truetype(font_path, 22) if font_path else ImageFont.load_default()
-    draw.text((36, 24), "Diagram", fill=(15, 110, 86), font=font)
-    width = 140
-    gap = 16
-    total = len(parts) * width + (len(parts) - 1) * gap
-    x = max(24, (960 - total) // 2)
-    y = 220
+    font = ImageFont.truetype(font_path, 24) if font_path else ImageFont.load_default()
+    small = ImageFont.truetype(font_path, 18) if font_path else ImageFont.load_default()
+    draw.text((36, 28), (title or text)[:64], fill=(15, 110, 86), font=font)
+    y = 90
     for index, part in enumerate(parts):
-        draw.rounded_rectangle((x, y, x + width, y + 80), radius=12, outline=(15, 110, 86), width=3, fill=(255, 255, 255))
-        draw.text((x + 10, y + 28), part[:16], fill=(20, 32, 28), font=font)
+        draw.rounded_rectangle((220, y, 880, y + 68), radius=14, outline=(15, 110, 86), width=3, fill=(255, 255, 255))
+        draw.ellipse((244, y + 16, 284, y + 56), fill=(15, 110, 86))
+        draw.text((256, y + 24), str(index + 1), fill=(255, 255, 255), font=small)
+        wrapped = textwrap.wrap(part, width=42)[:2] or [part[:42]]
+        draw.text((304, y + 14 if len(wrapped) == 1 else y + 8), wrapped[0], fill=(20, 32, 28), font=small)
+        if len(wrapped) > 1:
+            draw.text((304, y + 34), wrapped[1], fill=(20, 32, 28), font=small)
         if index < len(parts) - 1:
-            draw.line((x + width, y + 40, x + width + gap, y + 40), fill=(15, 110, 86), width=3)
-        x += width + gap
+            draw.line((550, y + 68, 550, y + 86), fill=(15, 110, 86), width=3)
+            draw.polygon([(542, y + 84), (558, y + 84), (550, y + 92)], fill=(15, 110, 86))
+        y += 92
     image.save(path)
     return {"name": path.name, "path": str(path), "url": f"/api/images/{path.name}", "prompt": text, "source": "lokaal"}
 
@@ -129,7 +138,8 @@ def make_diagram(prompt: str) -> dict[str, str]:
 def re_split(text: str) -> list[str]:
     import re
 
-    return re.split(r"\s*(?:,|;|->|→| en | daarna )\s*", text)
+    cleaned = re.sub(r"\b(eerst|dan|vervolgens|daarna|tot slot)\b", ",", text, flags=re.I)
+    return re.split(r"\s*(?:,|;|->|→|\ben\b|\bdaarna\b)\s*", cleaned)
 
 
 def local_sketch(prompt: str) -> dict[str, str]:
