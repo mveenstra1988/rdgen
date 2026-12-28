@@ -1,0 +1,542 @@
+[
+  {
+    "category": "coding",
+    "slug": "tdd",
+    "repo": "mattpocock/skills",
+    "path": "skills/engineering/tdd/SKILL.md",
+    "stars": 356877,
+    "license": "MIT",
+    "bytes": 3918
+  },
+  {
+    "category": "coding",
+    "slug": "diagnosing-bugs",
+    "repo": "mattpocock/skills",
+    "path": "skills/engineering/diagnosing-bugs/SKILL.md",
+    "stars": 356877,
+    "license": "MIT",
+    "bytes": 8661
+  },
+  {
+    "category": "coding",
+    "slug": "code-review",
+    "repo": "mattpocock/skills",
+    "path": "skills/engineering/code-review/SKILL.md",
+    "stars": 356877,
+    "license": "MIT",
+    "bytes": 6642
+  },
+  {
+    "category": "coding",
+    "slug": "systematic-debugging",
+    "repo": "obra/superpowers",
+    "path": "skills/systematic-debugging/SKILL.md",
+    "stars": 343287,
+    "license": "MIT",
+    "bytes": 9512
+  },
+  {
+    "category": "coding",
+    "slug": "test-driven-development",
+    "repo": "obra/superpowers",
+    "path": "skills/test-driven-development/SKILL.md",
+    "stars": 343287,
+    "license": "MIT",
+    "bytes": 9556
+  },
+  {
+    "category": "coding",
+    "slug": "requesting-code-review",
+    "repo": "obra/superpowers",
+    "path": "skills/requesting-code-review/SKILL.md",
+    "stars": 343287,
+    "license": "MIT",
+    "bytes": 2518
+  },
+  {
+    "category": "coding",
+    "slug": "code-review-and-quality",
+    "repo": "addyosmani/agent-skills",
+    "path": "skills/code-review-and-quality/SKILL.md",
+    "stars": 126610,
+    "license": "MIT",
+    "bytes": 21684
+  },
+  {
+    "category": "coding",
+    "slug": "debugging-and-error-recovery",
+    "repo": "addyosmani/agent-skills",
+    "path": "skills/debugging-and-error-recovery/SKILL.md",
+    "stars": 126610,
+    "license": "MIT",
+    "bytes": 10949
+  },
+  {
+    "category": "coding",
+    "slug": "incremental-implementation",
+    "repo": "addyosmani/agent-skills",
+    "path": "skills/incremental-implementation/SKILL.md",
+    "stars": 126610,
+    "license": "MIT",
+    "bytes": 9330
+  },
+  {
+    "category": "coding",
+    "slug": "code-simplification",
+    "repo": "addyosmani/agent-skills",
+    "path": "skills/code-simplification/SKILL.md",
+    "stars": 126610,
+    "license": "MIT",
+    "bytes": 13671
+  },
+  {
+    "category": "webdesign",
+    "slug": "ui-ux-pro-max",
+    "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "path": ".claude/skills/ui-ux-pro-max/SKILL.md",
+    "stars": 169862,
+    "license": "MIT",
+    "bytes": 18675
+  },
+  {
+    "category": "webdesign",
+    "slug": "taste-skill",
+    "repo": "Leonxlnx/taste-skill",
+    "path": "skills/taste-skill/SKILL.md",
+    "stars": 133257,
+    "license": "MIT",
+    "bytes": 5875
+  },
+  {
+    "category": "webdesign",
+    "slug": "hallmark",
+    "repo": "Nutlope/hallmark",
+    "path": "skills/hallmark/SKILL.md",
+    "stars": 72550,
+    "license": "MIT",
+    "bytes": 18168
+  },
+  {
+    "category": "webdesign",
+    "slug": "landing-page-design",
+    "repo": "elayadesign/ai-design-skills",
+    "path": "skills/landing-page-design/SKILL.md",
+    "stars": 17923,
+    "license": "MIT",
+    "bytes": 22064
+  },
+  {
+    "category": "webdesign",
+    "slug": "logo-design",
+    "repo": "kaankiziltug/logo-design-skill",
+    "path": "skills/logo-design/SKILL.md",
+    "stars": 9939,
+    "license": "MIT",
+    "bytes": 17491
+  },
+  {
+    "category": "webdesign",
+    "slug": "apple-design",
+    "repo": "dickwu/apple-design-skill",
+    "path": "SKILL.md",
+    "stars": 9534,
+    "license": "MIT",
+    "bytes": 34526
+  },
+  {
+    "category": "webdesign",
+    "slug": "motion-design",
+    "repo": "LottieFiles/motion-design-skill",
+    "path": "skills/motion-design/SKILL.md",
+    "stars": 4992,
+    "license": "MIT",
+    "bytes": 13387
+  },
+  {
+    "category": "webdesign",
+    "slug": "design-critique",
+    "repo": "Owl-Listener/designer-skills",
+    "path": "design-ops/skills/design-critique/SKILL.md",
+    "stars": 3784,
+    "license": "MIT",
+    "bytes": 2050
+  },
+  {
+    "category": "webdesign",
+    "slug": "nothing-design",
+    "repo": "dominikmartn/nothing-design-skill",
+    "path": "nothing-design/SKILL.md",
+    "stars": 2970,
+    "license": "MIT",
+    "bytes": 9189
+  },
+  {
+    "category": "webdesign",
+    "slug": "dashboard-design",
+    "repo": "abdiraimov-otabek/dashboard-design-skill",
+    "path": "skills/dashboard-design/SKILL.md",
+    "stars": 1675,
+    "license": "MIT",
+    "bytes": 10301
+  },
+  {
+    "category": "security",
+    "slug": "security-audit",
+    "repo": "cloudflare/security-audit-skill",
+    "path": "skills/security-audit/SKILL.md",
+    "stars": 90068,
+    "license": "MIT",
+    "bytes": 39811
+  },
+  {
+    "category": "security",
+    "slug": "vibe-security",
+    "repo": "raroque/vibe-security-skill",
+    "path": "vibe-security/SKILL.md",
+    "stars": 1321,
+    "license": "MIT",
+    "bytes": 6985
+  },
+  {
+    "category": "security",
+    "slug": "dependency-scanning",
+    "repo": "BagelHole/DevOps-Security-Agent-Skills",
+    "path": "security/scanning/dependency-scanning/SKILL.md",
+    "stars": 1307,
+    "license": "MIT",
+    "bytes": 8757
+  },
+  {
+    "category": "security",
+    "slug": "appsec-engineer",
+    "repo": "UnitOneAI/SecuritySkills",
+    "path": "roles/appsec-engineer/SKILL.md",
+    "stars": 137,
+    "license": "MIT",
+    "bytes": 20276
+  },
+  {
+    "category": "security",
+    "slug": "llm-top-10",
+    "repo": "UnitOneAI/SecuritySkills",
+    "path": "skills/ai-security/llm-top-10/SKILL.md",
+    "stars": 137,
+    "license": "MIT",
+    "bytes": 35913
+  },
+  {
+    "category": "security",
+    "slug": "file-upload-security",
+    "repo": "wpultimatesecurity/WordPress-Security-Skills",
+    "path": "skills/file-upload-security/SKILL.md",
+    "stars": 60,
+    "license": "MIT",
+    "bytes": 9416
+  },
+  {
+    "category": "security",
+    "slug": "agent-security",
+    "repo": "UnitOneAI/SecuritySkills",
+    "path": "skills/ai-security/agent-security/SKILL.md",
+    "stars": 137,
+    "license": "MIT",
+    "bytes": 44144
+  },
+  {
+    "category": "security",
+    "slug": "http-api-ssrf-prevention",
+    "repo": "wpultimatesecurity/WordPress-Security-Skills",
+    "path": "skills/http-api-ssrf-prevention/SKILL.md",
+    "stars": 60,
+    "license": "MIT",
+    "bytes": 8116
+  },
+  {
+    "category": "seo",
+    "slug": "seo-audit",
+    "repo": "AgriciDaniel/claude-seo",
+    "path": "skills/seo-audit/SKILL.md",
+    "stars": 36771,
+    "license": "MIT",
+    "bytes": 23183
+  },
+  {
+    "category": "seo",
+    "slug": "seo-content",
+    "repo": "AgriciDaniel/claude-seo",
+    "path": "skills/seo-content/SKILL.md",
+    "stars": 36771,
+    "license": "MIT",
+    "bytes": 13884
+  },
+  {
+    "category": "seo",
+    "slug": "seo-audit-ryze",
+    "repo": "Ryze-AI-Adgent/open-seo-mcp-claude-skills",
+    "path": "skills/seo-audit/SKILL.md",
+    "stars": 13141,
+    "license": "MIT",
+    "bytes": 3363
+  },
+  {
+    "category": "seo",
+    "slug": "keyword-research",
+    "repo": "Ryze-AI-Adgent/open-seo-mcp-claude-skills",
+    "path": "skills/keyword-research/SKILL.md",
+    "stars": 13141,
+    "license": "MIT",
+    "bytes": 3051
+  },
+  {
+    "category": "seo",
+    "slug": "seo-audit-marketing",
+    "repo": "coreyhaines31/marketingskills",
+    "path": "skills/seo-audit/SKILL.md",
+    "stars": 68292,
+    "license": "MIT",
+    "bytes": 12994
+  },
+  {
+    "category": "seo",
+    "slug": "blitz-seo",
+    "repo": "Illyism/seo-skills",
+    "path": "seo/blitz-seo/SKILL.md",
+    "stars": 2688,
+    "license": "MIT",
+    "bytes": 3630
+  },
+  {
+    "category": "seo",
+    "slug": "seo-suite",
+    "repo": "everyinfra/seo-skills",
+    "path": "skills/seo-suite/SKILL.md",
+    "stars": 2217,
+    "license": "Apache-2.0",
+    "bytes": 12290
+  },
+  {
+    "category": "seo",
+    "slug": "seo-audit-skill",
+    "repo": "seo-skills/seo-audit-skill",
+    "path": "SKILL.md",
+    "stars": 1293,
+    "license": "MIT",
+    "bytes": 26128
+  },
+  {
+    "category": "geo",
+    "slug": "geo",
+    "repo": "zubair-trabzada/geo-seo-claude",
+    "path": "geo/SKILL.md",
+    "stars": 12464,
+    "license": "MIT",
+    "bytes": 11143
+  },
+  {
+    "category": "geo",
+    "slug": "geo-audit",
+    "repo": "zubair-trabzada/geo-seo-claude",
+    "path": "skills/geo-audit/SKILL.md",
+    "stars": 12464,
+    "license": "MIT",
+    "bytes": 12320
+  },
+  {
+    "category": "geo",
+    "slug": "geo-citability",
+    "repo": "zubair-trabzada/geo-seo-claude",
+    "path": "skills/geo-citability/SKILL.md",
+    "stars": 12464,
+    "license": "MIT",
+    "bytes": 14804
+  },
+  {
+    "category": "geo",
+    "slug": "geo-content",
+    "repo": "zubair-trabzada/geo-seo-claude",
+    "path": "skills/geo-content/SKILL.md",
+    "stars": 12464,
+    "license": "MIT",
+    "bytes": 15851
+  },
+  {
+    "category": "geo",
+    "slug": "geo-llmstxt",
+    "repo": "zubair-trabzada/geo-seo-claude",
+    "path": "skills/geo-llmstxt/SKILL.md",
+    "stars": 12464,
+    "license": "MIT",
+    "bytes": 15739
+  },
+  {
+    "category": "geo",
+    "slug": "geo-optimizer",
+    "repo": "Auriti-Labs/geo-optimizer-skill",
+    "path": "SKILL.md",
+    "stars": 1541,
+    "license": "MIT",
+    "bytes": 21099
+  },
+  {
+    "category": "geo",
+    "slug": "yao-geo-content-refiner",
+    "repo": "yaojingang/yao-geo-skills",
+    "path": "skills/yao-geo-content-refiner/SKILL.md",
+    "stars": 966,
+    "license": "MIT",
+    "bytes": 3084
+  },
+  {
+    "category": "geo",
+    "slug": "ultimate-seo-geo",
+    "repo": "mykpono/ultimate-seo-geo",
+    "path": "SKILL.md",
+    "stars": 119,
+    "license": "MIT",
+    "bytes": 15339
+  },
+  {
+    "category": "geo",
+    "slug": "geo-content-optimizer",
+    "repo": "aaron-he-zhu/aaron-marketing-skills",
+    "path": "seo-geo/implement/geo-content-optimizer/SKILL.md",
+    "stars": 3303,
+    "license": "Apache-2.0",
+    "bytes": 9225
+  },
+  {
+    "category": "geo",
+    "slug": "ai-seo",
+    "repo": "coreyhaines31/marketingskills",
+    "path": "skills/ai-seo/SKILL.md",
+    "stars": 68292,
+    "license": "MIT",
+    "bytes": 35153
+  },
+  {
+    "category": "marketing",
+    "slug": "copywriting",
+    "repo": "coreyhaines31/marketingskills",
+    "path": "skills/copywriting/SKILL.md",
+    "stars": 68292,
+    "license": "MIT",
+    "bytes": 18593
+  },
+  {
+    "category": "marketing",
+    "slug": "content-strategy",
+    "repo": "coreyhaines31/marketingskills",
+    "path": "skills/content-strategy/SKILL.md",
+    "stars": 68292,
+    "license": "MIT",
+    "bytes": 18862
+  },
+  {
+    "category": "marketing",
+    "slug": "ads",
+    "repo": "coreyhaines31/marketingskills",
+    "path": "skills/ads/SKILL.md",
+    "stars": 68292,
+    "license": "MIT",
+    "bytes": 31626
+  },
+  {
+    "category": "marketing",
+    "slug": "market-audit",
+    "repo": "zubair-trabzada/ai-marketing-claude",
+    "path": "skills/market-audit/SKILL.md",
+    "stars": 3065,
+    "license": "MIT",
+    "bytes": 12265
+  },
+  {
+    "category": "marketing",
+    "slug": "content-ops",
+    "repo": "ericosiu/ai-marketing-skills",
+    "path": "content-ops/SKILL.md",
+    "stars": 3994,
+    "license": "MIT",
+    "bytes": 8761
+  },
+  {
+    "category": "marketing",
+    "slug": "brand-voice",
+    "repo": "boringmarketer/boring-marketing-skills",
+    "path": "skills/brand-voice/SKILL.md",
+    "stars": 1152,
+    "license": "MIT",
+    "bytes": 21185
+  },
+  {
+    "category": "marketing",
+    "slug": "brand-positioning-audit",
+    "repo": "BrianRWagner/ai-marketing-skills",
+    "path": "brand-positioning-audit/SKILL.md",
+    "stars": 485,
+    "license": "MIT",
+    "bytes": 12222
+  },
+  {
+    "category": "marketing",
+    "slug": "ai-marketing-agent",
+    "repo": "graphed-inc/marketing-skills",
+    "path": "skills/ai-marketing-agent/SKILL.md",
+    "stars": 512,
+    "license": "MIT",
+    "bytes": 15160
+  },
+  {
+    "category": "marketing",
+    "slug": "direct-response-copy",
+    "repo": "boringmarketer/boring-marketing-skills",
+    "path": "skills/direct-response-copy/SKILL.md",
+    "stars": 1152,
+    "license": "MIT",
+    "bytes": 21049
+  },
+  {
+    "category": "marketing",
+    "slug": "market-copy",
+    "repo": "zubair-trabzada/ai-marketing-claude",
+    "path": "skills/market-copy/SKILL.md",
+    "stars": 3065,
+    "license": "MIT",
+    "bytes": 12144
+  },
+  {
+    "category": "seo",
+    "slug": "seo-advisor",
+    "repo": "mars-tw/open-seo-advisor-skill",
+    "path": "SKILL.md",
+    "stars": 356,
+    "license": "Apache-2.0",
+    "bytes": 4723
+  },
+  {
+    "category": "seo",
+    "slug": "seo-audit-jeff",
+    "repo": "JeffLi1993/seo-audit-skill",
+    "path": "seo-audit/SKILL.md",
+    "stars": 797,
+    "license": "MIT",
+    "bytes": 17432
+  },
+  {
+    "category": "security",
+    "slug": "api-security-design",
+    "repo": "vinayaklatthe/microsoft-security-skills",
+    "path": "skills/api-security-design/SKILL.md",
+    "stars": 186,
+    "license": "MIT",
+    "bytes": 8966
+  },
+  {
+    "category": "security",
+    "slug": "authentication-session-security",
+    "repo": "wpultimatesecurity/WordPress-Security-Skills",
+    "path": "skills/authentication-session-security/SKILL.md",
+    "stars": 60,
+    "license": "MIT",
+    "bytes": 19636
+  }
+]

@@ -1,0 +1,4 @@
+Bron: https://github.com/aaron-he-zhu/aaron-marketing-skills
+Pad: seo-geo/implement/geo-content-optimizer/SKILL.md
+Sterren bij opname: 3303
+Licentie: Apache-2.0

@@ -1,0 +1,4 @@
+Bron: https://github.com/obra/superpowers
+Pad: skills/test-driven-development/SKILL.md
+Sterren bij opname: 343287
+Licentie: MIT

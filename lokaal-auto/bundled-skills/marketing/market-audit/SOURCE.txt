@@ -1,0 +1,4 @@
+Bron: https://github.com/zubair-trabzada/ai-marketing-claude
+Pad: skills/market-audit/SKILL.md
+Sterren bij opname: 3065
+Licentie: MIT

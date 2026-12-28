@@ -1,0 +1,4 @@
+Bron: https://github.com/dominikmartn/nothing-design-skill
+Pad: nothing-design/SKILL.md
+Sterren bij opname: 2970
+Licentie: MIT

@@ -1,0 +1,4 @@
+Bron: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
+Pad: .claude/skills/ui-ux-pro-max/SKILL.md
+Sterren bij opname: 169862
+Licentie: MIT

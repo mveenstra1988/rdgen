@@ -1,0 +1,4 @@
+Bron: https://github.com/Owl-Listener/designer-skills
+Pad: design-ops/skills/design-critique/SKILL.md
+Sterren bij opname: 3784
+Licentie: MIT

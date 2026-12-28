@@ -1,0 +1,4 @@
+Bron: https://github.com/wpultimatesecurity/WordPress-Security-Skills
+Pad: skills/http-api-ssrf-prevention/SKILL.md
+Sterren bij opname: 60
+Licentie: MIT

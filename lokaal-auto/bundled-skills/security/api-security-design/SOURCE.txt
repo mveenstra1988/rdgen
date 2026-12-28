@@ -1,0 +1,4 @@
+Bron: https://github.com/vinayaklatthe/microsoft-security-skills
+Pad: skills/api-security-design/SKILL.md
+Sterren bij opname: 186
+Licentie: MIT

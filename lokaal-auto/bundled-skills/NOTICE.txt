@@ -1,0 +1,5 @@
+Deze map bevat SKILL.md-bestanden van openbare GitHub-repositories.
+Elke skill houdt zijn eigen licentie. De bron en de licentie staan in SOURCE.txt naast het bestand.
+Opgenomen op 24 december 2026, gekozen op repositorynaam en sterren.
+Repositories zonder licentie zijn niet overgenomen.
+Offensieve security-skills, zoals exploit- en aanvalshandleidingen, zijn niet overgenomen.

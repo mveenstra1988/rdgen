@@ -1,0 +1,4 @@
+Bron: https://github.com/kaankiziltug/logo-design-skill
+Pad: skills/logo-design/SKILL.md
+Sterren bij opname: 9939
+Licentie: MIT

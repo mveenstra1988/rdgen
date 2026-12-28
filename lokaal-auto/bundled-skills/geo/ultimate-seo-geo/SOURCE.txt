@@ -1,0 +1,4 @@
+Bron: https://github.com/mykpono/ultimate-seo-geo
+Pad: SKILL.md
+Sterren bij opname: 119
+Licentie: MIT

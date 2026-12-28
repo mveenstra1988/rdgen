@@ -1,0 +1,4 @@
+Bron: https://github.com/dickwu/apple-design-skill
+Pad: SKILL.md
+Sterren bij opname: 9534
+Licentie: MIT

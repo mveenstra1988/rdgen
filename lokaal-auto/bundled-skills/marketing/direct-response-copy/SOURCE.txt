@@ -1,0 +1,4 @@
+Bron: https://github.com/boringmarketer/boring-marketing-skills
+Pad: skills/direct-response-copy/SKILL.md
+Sterren bij opname: 1152
+Licentie: MIT

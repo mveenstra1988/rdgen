@@ -1,0 +1,4 @@
+Bron: https://github.com/BagelHole/DevOps-Security-Agent-Skills
+Pad: security/scanning/dependency-scanning/SKILL.md
+Sterren bij opname: 1307
+Licentie: MIT

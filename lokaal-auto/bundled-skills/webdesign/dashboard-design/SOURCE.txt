@@ -1,0 +1,4 @@
+Bron: https://github.com/abdiraimov-otabek/dashboard-design-skill
+Pad: skills/dashboard-design/SKILL.md
+Sterren bij opname: 1675
+Licentie: MIT

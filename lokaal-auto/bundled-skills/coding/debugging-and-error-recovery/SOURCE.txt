@@ -1,0 +1,4 @@
+Bron: https://github.com/addyosmani/agent-skills
+Pad: skills/debugging-and-error-recovery/SKILL.md
+Sterren bij opname: 126610
+Licentie: MIT

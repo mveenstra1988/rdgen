@@ -1,0 +1,4 @@
+Bron: https://github.com/mars-tw/open-seo-advisor-skill
+Pad: SKILL.md
+Sterren bij opname: 356
+Licentie: Apache-2.0

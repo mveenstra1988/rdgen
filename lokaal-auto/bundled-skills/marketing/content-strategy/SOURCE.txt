@@ -1,0 +1,4 @@
+Bron: https://github.com/coreyhaines31/marketingskills
+Pad: skills/content-strategy/SKILL.md
+Sterren bij opname: 68292
+Licentie: MIT
