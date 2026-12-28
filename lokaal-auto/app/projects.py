@@ -29,8 +29,14 @@ def _write(items: list[dict[str, Any]]) -> None:
     _path().write_text(json.dumps(items, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def _named(item: dict[str, Any]) -> dict[str, Any]:
+    from app import namen
+
+    return {**item, "name": namen.project_name(item)}
+
+
 def list_projects() -> list[dict[str, Any]]:
-    items = [item for item in _read() if isinstance(item, dict) and item.get("id")]
+    items = [_named(item) for item in _read() if isinstance(item, dict) and item.get("id")]
     items.sort(key=lambda item: item.get("updated") or 0, reverse=True)
     return items
 
@@ -40,8 +46,88 @@ def get_project(project_id: str) -> dict[str, Any] | None:
         return None
     for item in _read():
         if isinstance(item, dict) and item.get("id") == project_id:
-            return item
+            return _named(item)
     return None
+
+
+def _edited(item: dict[str, Any]) -> bool:
+    return bool(
+        item.get("updated") != item.get("created")
+        or item.get("customer")
+        or item.get("files")
+        or item.get("dossier")
+        or item.get("goal")
+        or item.get("status")
+        or item.get("leader_chat_id")
+        or item.get("brand_name")
+    )
+
+
+def _groups(items: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Groepeer dezelfde projectmap uit Claude en Cursor onder één project."""
+    from app import namen
+
+    by_key: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        key = namen.project_key(item)
+        by_key.setdefault(key or "id:" + str(item["id"]), []).append(item)
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for members in by_key.values():
+        members.sort(
+            key=lambda item: (
+                not _edited(item),
+                item.get("source") != "codex",
+                len(str(item.get("origin") or "")),
+                str(item["id"]),
+            )
+        )
+        head, rest = members[0], members[1:]
+        groups[str(head["id"])] = [head] + [item for item in rest if not _edited(item)]
+        for item in rest:
+            if _edited(item):
+                groups[str(item["id"])] = [item]
+    return groups
+
+
+_ALIASES: dict[str, Any] = {"stamp": None, "map": {}}
+
+
+def _aliases() -> dict[str, str]:
+    path = _path()
+    try:
+        stamp = (str(path), path.stat().st_mtime_ns, path.stat().st_size)
+    except OSError:
+        return {}
+    if _ALIASES["stamp"] == stamp:
+        return _ALIASES["map"]
+    mapping = {str(item["id"]): head for head, members in _groups(list_projects()).items() for item in members}
+    _ALIASES["stamp"] = stamp
+    _ALIASES["map"] = mapping
+    return mapping
+
+
+def canonical_id(project_id: str) -> str:
+    return _aliases().get(project_id, project_id)
+
+
+def visible_projects(counts: dict[str, int]) -> list[dict[str, Any]]:
+    from app import namen
+
+    shown = []
+    for head, members in _groups(list_projects()).items():
+        item = dict(members[0])
+        total = sum(int(counts.get(str(member["id"]), 0)) for member in members)
+        if not _edited(item):
+            if namen.is_scratch_project(item):
+                continue
+            if str(item.get("source") or "") and not total:
+                continue
+            if str(item.get("name") or "").lower() in namen.GENERIC:
+                continue
+        item["chat_count"] = total
+        shown.append(item)
+    shown.sort(key=lambda item: (bool(item.get("source")), str(item.get("name") or "").lower()))
+    return shown
 
 
 def find_project(name: str) -> dict[str, Any] | None:
@@ -109,7 +195,8 @@ def save_project(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def delete_project(project_id: str) -> None:
-    _write([item for item in _read() if not (isinstance(item, dict) and item.get("id") == project_id)])
+    gone = {alias for alias, head in _aliases().items() if head == project_id} | {project_id}
+    _write([item for item in _read() if not (isinstance(item, dict) and item.get("id") in gone)])
 
 
 def existing_origins() -> set[str]:
@@ -166,7 +253,13 @@ def prompt_block(project_id: str, question: str = "") -> str:
     project = get_project(project_id)
     if not project:
         return ""
-    parts = [f"Project: {project.get('name')}"]
+    from app.koppelingen import SECRETISH
+
+    name = SECRETISH.sub(lambda m: m.group(1) + "=weggelaten", str(project.get("name") or ""))
+    if project.get("customer"):
+        parts = [f"Project van klant: {name[:1].upper() + name[1:]}"]
+    else:
+        parts = [f"Project: {name}"]
     brand = []
     if project.get("brand_name"):
         brand.append("naam " + str(project.get("brand_name")))

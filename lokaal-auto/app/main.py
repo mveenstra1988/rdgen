@@ -491,6 +491,8 @@ async def patch_chat(chat_id: str, body: ChatPatchIn):
         raise HTTPException(400, "Onbekende stijl.")
     if data.get("permission") and data["permission"] not in {"vragen", "plan", "wijzigingen"}:
         raise HTTPException(400, "Onbekende rechten.")
+    if data.get("title"):
+        chat["title_set"] = True
     chat.update(data)
     return store.save_chat(chat)
 
@@ -949,13 +951,7 @@ async def toggle_skill(skill_id: str, body: SkillIn):
 
 @app.get("/api/projects")
 async def get_projects():
-    counts = store.project_chat_counts()
-    items = []
-    for item in projects.list_projects():
-        row = dict(item)
-        row["chat_count"] = int(counts.get(str(item.get("id") or ""), 0))
-        items.append(row)
-    return {"projects": items}
+    return {"projects": projects.visible_projects(store.project_chat_counts())}
 
 
 class LeadIn(BaseModel):

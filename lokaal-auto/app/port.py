@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "VIT AI system"
-APP_VERSION = "0.6.3"
+APP_VERSION = "0.6.4"
 
 
 def _build_id() -> str:

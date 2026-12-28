@@ -23,6 +23,54 @@ _META_SKIP = {
     "origin",
 }
 _LOCK = threading.Lock()
+_TITLES: dict[tuple[str, str, str], tuple[str, bool]] = {}
+
+
+def _display(con: sqlite3.Connection, chat: dict[str, Any]) -> tuple[str, bool]:
+    """Leesbare titel van een geïmporteerd gesprek en of het in de lijst hoort."""
+    from app import namen
+
+    title = str(chat.get("title") or "")
+    source = str(chat.get("source") or "")
+    origin = str(chat.get("origin") or "")
+    if not source or not origin or chat.get("title_set"):
+        return title, True
+    key = (str(chats_db_path()), str(chat.get("id")), title)
+    cached = _TITLES.get(key)
+    if cached:
+        return cached
+    visible = not namen.hidden_origin(source, origin)
+    shown = title
+    named = ""
+    if source == "claude" and origin.endswith(".jsonl") and "/subagents/" not in origin:
+        named = namen.claude_title(origin)
+    elif source == "codex":
+        named = namen._tidy((namen.codex_threads().get(origin) or {}).get("name", ""))
+    if visible or named:
+        rows = [
+            str(row[0] or "")
+            for row in con.execute(
+                "SELECT substr(content, 1, 20000) FROM messages WHERE chat_id = ? AND role = 'user' ORDER BY idx LIMIT 6",
+                (chat.get("id"),),
+            )
+        ]
+        if not rows:
+            visible = False
+        elif source == "cursor" and origin.endswith("store.db") and namen.is_scratch(namen.cursor_workspace(rows[0])):
+            visible = False
+        if namen.is_probe(title):
+            visible = False
+        if named and not namen.needs_title(named):
+            shown = named
+        elif namen.needs_title(title, origin):
+            shown = namen.chat_title(title, rows, source)
+        else:
+            shown = " ".join(title.split())
+        if namen.is_probe(shown) or shown in namen.FALLBACK.values():
+            visible = False
+    result = (shown or title, visible)
+    _TITLES[key] = result
+    return result
 
 
 def _read_json(path, fallback):
@@ -139,6 +187,11 @@ def _row_to_chat(con: sqlite3.Connection, row: sqlite3.Row, with_messages: bool 
     }
     if with_messages:
         chat["messages"] = _messages_of(con, str(row["id"]))
+        chat["title"] = _display(con, chat)[0]
+        if chat["project_id"]:
+            from app import projects
+
+            chat["project_id"] = projects.canonical_id(chat["project_id"])
     return chat
 
 
@@ -196,7 +249,11 @@ def _upsert_chat(con: sqlite3.Connection, chat: dict[str, Any], touch: bool = Tr
 
 
 def list_chats(query: str = "", project_id: str = "", include_incognito: bool = False) -> list[dict[str, Any]]:
+    from app import projects
+
     needle = (query or "").strip().lower()
+    aliases = projects._aliases()
+    wanted = {aliases.get(project_id, project_id)} if project_id else set()
     found = []
     with _LOCK:
         con = _connect()
@@ -222,14 +279,19 @@ def list_chats(query: str = "", project_id: str = "", include_incognito: bool = 
                     continue
                 if chat.get("archived") and not include_incognito:
                     continue
-                if project_id and chat.get("project_id") != project_id:
+                if chat.get("project_id"):
+                    chat["project_id"] = aliases.get(chat["project_id"], chat["project_id"])
+                if wanted and chat.get("project_id") not in wanted:
                     continue
-                if matched_ids is not None and chat["id"] not in matched_ids:
+                title, visible = _display(con, chat)
+                if not visible and not include_incognito and not chat.get("pinned"):
+                    continue
+                if matched_ids is not None and chat["id"] not in matched_ids and needle not in title.lower():
                     continue
                 found.append(
                     {
                         "id": chat.get("id"),
-                        "title": chat.get("title") or "Nieuwe chat",
+                        "title": title or "Nieuwe chat",
                         "updated": chat.get("updated"),
                         "project_id": chat.get("project_id") or "",
                         "style": chat.get("style") or "gewoon",
@@ -351,20 +413,12 @@ def assign_project_ids(mapping: dict[str, str]) -> int:
 
 
 def project_chat_counts() -> dict[str, int]:
-    with _LOCK:
-        con = _connect()
-        try:
-            rows = con.execute(
-                """
-                SELECT project_id, COUNT(*) FROM chats
-                WHERE project_id IS NOT NULL AND project_id != ''
-                  AND IFNULL(archived, 0) = 0
-                GROUP BY project_id
-                """
-            ).fetchall()
-            return {str(row[0]): int(row[1]) for row in rows}
-        finally:
-            con.close()
+    counts: dict[str, int] = {}
+    for chat in list_chats():
+        project_id = str(chat.get("project_id") or "")
+        if project_id:
+            counts[project_id] = counts.get(project_id, 0) + 1
+    return counts
 
 
 def existing_origins() -> set[str]:

@@ -62,8 +62,7 @@ async function openProjectWindow() {
   const projects = data.projects || [];
   const projectList = document.getElementById("project-list");
   projectList.innerHTML = "";
-  const withChats = projects.filter((item) => Number(item.chat_count || 0) > 0);
-  const shown = id ? [] : (withChats.length ? withChats : projects);
+  const shown = id ? [] : projects;
   for (const item of shown) {
     const row = document.createElement("li");
     const button = document.createElement("button");

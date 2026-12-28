@@ -123,8 +123,10 @@ def day_start() -> dict[str, Any]:
     from app import projects, store, tasks
 
     jobs = []
-    for project in projects.list_projects():
+    for project in projects.visible_projects(store.project_chat_counts()):
         dossier = clean_dossier(project.get("dossier"), {})
+        if project.get("source") and not projects._edited(project):
+            continue
         status = str(project.get("status") or "")
         if status == "klaar" and not dossier["open"]:
             continue

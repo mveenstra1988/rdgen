@@ -41,9 +41,11 @@ def _text(value: Any) -> str:
 
 def _redact(text: str) -> str:
     try:
-        from app.koppelingen import redact
+        from app.koppelingen import LONG_SECRET, SECRETISH
+        from app.namen import _secretish
 
-        return redact(text or "")
+        cleaned = SECRETISH.sub(lambda m: m.group(1) + "=weggelaten", text or "")
+        return LONG_SECRET.sub(lambda m: "[weggelaten]" if _secretish(m.group(0)) else m.group(0), cleaned)
     except Exception:
         return text or ""
 
@@ -57,10 +59,15 @@ def _chat(source: str, title: str, messages: list[dict[str, str]], origin: str) 
             clean.append({"role": role, "content": content})
     if not clean:
         return None
+    from app import namen
+
     now = time.time()
+    shown = _redact(title or "Import")[:80] or "Import"
+    if namen.needs_title(shown, origin):
+        shown = namen.chat_title(shown, [item["content"][:20000] for item in clean if item["role"] == "user"][:6], source)
     return {
         "id": uuid.uuid4().hex[:12],
-        "title": _redact(title or "Import")[:80] or "Import",
+        "title": shown,
         "created": now,
         "updated": now,
         "source": source,
@@ -75,6 +82,7 @@ def _chat(source: str, title: str, messages: list[dict[str, str]], origin: str) 
 def _from_jsonl(path: Path, source: str) -> dict[str, Any] | None:
     messages: list[dict[str, str]] = []
     title = path.stem
+    custom = ""
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
@@ -87,19 +95,25 @@ def _from_jsonl(path: Path, source: str) -> dict[str, Any] | None:
         if not isinstance(row, dict):
             continue
         payload = row.get("payload") if isinstance(row.get("payload"), dict) else row
+        if row.get("type") in {"custom-title", "ai-title"}:
+            named = str(row.get("customTitle") or row.get("aiTitle") or "").strip()
+            if named:
+                custom = named
+            continue
         role = payload.get("role") or row.get("type")
-        if role in {"user", "assistant"}:
-            content = _text(payload.get("content") or payload.get("text") or row.get("message"))
-            if content:
-                messages.append({"role": role, "content": content})
-                if role == "user" and title == path.stem:
-                    title = content[:60]
         message = row.get("message")
         if isinstance(message, dict) and message.get("role") in {"user", "assistant"}:
+            role = message["role"]
             content = _text(message.get("content"))
-            if content:
-                messages.append({"role": message["role"], "content": content})
-    return _chat(source, title, messages, str(path))
+        elif role in {"user", "assistant"}:
+            content = _text(payload.get("content") or payload.get("text") or message)
+        else:
+            continue
+        if content:
+            messages.append({"role": role, "content": content})
+            if role == "user" and title == path.stem:
+                title = content[:60]
+    return _chat(source, custom or title, messages, str(path))
 
 
 def _from_claude_json(path: Path) -> dict[str, Any] | None:
@@ -780,10 +794,11 @@ def import_codex_with_stats() -> tuple[list[dict[str, Any]], dict[str, int]]:
             chat = _from_jsonl(path, "codex")
             if chat:
                 chat["origin"] = origin
-                chat["title"] = _redact(str(title or name or chat.get("title") or "Codex"))[:80]
+                if name or title:
+                    chat["title"] = _redact(str(name or title))[:80]
         elif history_con is not None:
             messages = _codex_thread_messages(history_con, str(thread_id))
-            chat = _chat("codex", str(title or name or "Codex"), messages, origin)
+            chat = _chat("codex", str(name or title or "Codex"), messages, origin)
         if chat:
             found.append(chat)
         else:
@@ -1000,15 +1015,9 @@ def _cursor_messages(con: sqlite3.Connection, composer_id: str, meta: dict[str, 
 
 
 def _project_name(raw: str) -> str:
-    text = (raw or "").strip()
-    if not text:
-        return "Project"
-    cleaned = text.replace("%2F", "/").replace("%2f", "/")
-    if cleaned.startswith("-"):
-        parts = [part for part in cleaned.split("-") if part]
-        if parts:
-            return parts[-1][:80]
-    return Path(cleaned).name[:80] or cleaned[:80]
+    from app import namen
+
+    return namen.folder_name(raw, str(_home())) or "Project"
 
 
 def import_projects() -> tuple[list[dict[str, Any]], dict[str, int]]:
@@ -1060,7 +1069,7 @@ def import_projects() -> tuple[list[dict[str, Any]], dict[str, int]]:
             label = str(name or roots.get(str(project_id)) or project_id)
             found.append(
                 {
-                    "name": _project_name(label),
+                    "name": str(name)[:80] if name else _project_name(label),
                     "source": "codex",
                     "origin": f"codex-project:{project_id}",
                     "instructions": "Geimporteerd uit Codex.",

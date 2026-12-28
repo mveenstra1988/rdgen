@@ -256,6 +256,7 @@ async function refreshChats() {
   const projects = (await api("/api/projects")).projects || [];
   for (const project of projects) {
     const team = chats.filter((item) => item.project_id === project.id && (item.role === "leider" || item.role === "sub"));
+    if (!team.length && project.source && project.id !== state.projectId) continue;
     const fold = document.createElement("details");
     fold.className = "chat-group" + (project.customer ? " customer" : "");
     fold.dataset.project = project.id;
@@ -278,7 +279,11 @@ async function refreshChats() {
 async function refreshProjects() {
   const data = await api("/api/projects");
   const pick = document.getElementById("project-pick");
-  const current = state.projectId || "";
+  let current = state.projectId || "";
+  if (current && !(data.projects || []).some((item) => item.id === current)) {
+    state.projectId = "";
+    current = "";
+  }
   pick.innerHTML = `<option value="">Geen project</option>`;
   for (const project of data.projects || []) {
     const opt = document.createElement("option");

@@ -143,7 +143,7 @@ def test_imported_chats_link_to_source_projects(tmp_path, monkeypatch):
     projects_api = {item["id"]: item for item in client.get("/api/projects").json()["projects"]}
     assert projects_api[demo_id]["chat_count"] == 1
     assert projects_api[cursor_id]["chat_count"] == 1
-    assert projects_api[shared_id]["chat_count"] == 0
+    assert shared_id not in projects_api
     page = client.get("/venster?soort=project&id=" + demo_id)
     assert page.status_code == 200
     assert "project-list" in page.text
