@@ -120,7 +120,7 @@ def test_lan_urls_follow_chosen_port_and_keep_pin(tmp_path, monkeypatch):
 
 
 def test_launcher_and_windows_follow_chosen_port():
-    launcher = (ROOT / "mac" / "VIT AI system.app" / "Contents" / "MacOS" / "LokaalAuto").read_text(encoding="utf-8")
+    launcher = (ROOT / "mac" / "bundle" / "start-app.sh").read_text(encoding="utf-8")
     assert "8788" not in launcher
     assert "-m app.port" in launcher
     assert 'export LOKAAL_AUTO_PORT="$PORT"' in launcher

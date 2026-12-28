@@ -2,20 +2,29 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-APP_SRC="$HERE/VIT AI system.app"
+SRC="$HERE/bundle"
 PROJECT="$(cd "$HERE/.." && pwd)"
 STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
 OUT="$PROJECT/dist"
 APP="$STAGE/VIT AI system.app"
+RES="$APP/Contents/Resources"
 
-mkdir -p "$OUT" "$APP/Contents/MacOS" "$APP/Contents/Resources/lokaal-auto"
-cp "$APP_SRC/Contents/Info.plist" "$APP/Contents/Info.plist"
-cp "$APP_SRC/Contents/MacOS/LokaalAuto" "$APP/Contents/MacOS/LokaalAuto"
-chmod +x "$APP/Contents/MacOS/LokaalAuto"
+mkdir -p "$OUT" "$APP/Contents/MacOS" "$RES/lokaal-auto"
+cp "$SRC/Info.plist" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(date +%Y%m%d%H%M)" "$APP/Contents/Info.plist"
+cp "$SRC/AppIcon.icns" "$RES/AppIcon.icns"
+cp "$SRC/start-app.sh" "$RES/start-app.sh"
+chmod +x "$RES/start-app.sh"
 
-mkdir -p "$APP/Contents/Resources/lokaal-auto"
+clang -O2 -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 \
+  -o "$APP/Contents/MacOS/LokaalAuto" "$HERE/launcher.c"
+
 cp -R "$PROJECT/app" "$PROJECT/web" "$PROJECT/bundled-skills" "$PROJECT/requirements.txt" "$PROJECT/start.sh" "$PROJECT/README.md" \
-  "$APP/Contents/Resources/lokaal-auto/"
+  "$RES/lokaal-auto/"
+find "$RES/lokaal-auto" -name __pycache__ -type d -prune -exec rm -rf {} +
+
+codesign --force --sign - "$APP"
 
 ln -s /Applications "$STAGE/Applications"
 
