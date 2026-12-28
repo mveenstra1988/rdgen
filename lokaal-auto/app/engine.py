@@ -339,6 +339,10 @@ async def answer_turn(
         await runtime.ensure_for_intent(intent.kind)
 
     models = await providers.catalog(force=True)
+    saved_start = settings_mod.load().get("start") or {}
+    if pinned and isinstance(saved_start, dict) and pinned == saved_start.get("model"):
+        if not any(item.get("id") == pinned for item in models):
+            pinned = "auto"
     try:
         decision = router.plan(text, models, _previous_user(chat), pinned)
     except RuntimeError as exc:

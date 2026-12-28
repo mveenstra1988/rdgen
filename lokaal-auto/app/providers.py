@@ -31,17 +31,24 @@ _models_cache: dict[str, Any] = {"at": 0.0, "items": []}
 _cli_cache: dict[str, Any] = {"at": 0.0, "items": None}
 
 
+CURSOR_BINS = ["cursor-agent", "agent"]
+
+
 def _cli_bin(names: list[str]) -> str | None:
     for name in names:
         path = shutil.which(name)
-        if path:
-            return path
+        if not path:
+            continue
+        # Grok installeert ook een programma met de naam agent.
+        if name == "agent" and "grok" in Path(path).resolve().name.lower():
+            continue
+        return path
     return None
 
 
-def cli_status() -> dict[str, Any]:
+def cli_status(force: bool = False) -> dict[str, Any]:
     now = time.time()
-    if _cli_cache["items"] is not None and now - float(_cli_cache["at"]) < 30:
+    if not force and _cli_cache["items"] is not None and now - float(_cli_cache["at"]) < 30:
         return dict(_cli_cache["items"])
     cfg = settings_mod.load()
     use = cfg.get("use_cli") or {}
@@ -49,10 +56,11 @@ def cli_status() -> dict[str, Any]:
     specs = {
         "claude": (["claude"], ["auth", "status"]),
         "codex": (["codex"], ["login", "status"]),
-        "cursor": (["agent", "cursor-agent"], ["status"]),
+        "cursor": (CURSOR_BINS, ["status"]),
         "gemini": (["gemini"], None),
         "antigravity": (["agy"], ["login", "--status"]),
-        "grok": (["grok"], ["status"]),
+        # Grok heeft geen statuscommando; models meldt of er een login is.
+        "grok": (["grok"], ["models"]),
     }
     for name, (bins, status_args) in specs.items():
         binary = _cli_bin(bins)
@@ -65,6 +73,7 @@ def cli_status() -> dict[str, Any]:
                 try:
                     proc = __import__("subprocess").run(
                         [binary, *status_args],
+                        stdin=__import__("subprocess").DEVNULL,
                         capture_output=True,
                         text=True,
                         timeout=6,
@@ -79,7 +88,7 @@ def cli_status() -> dict[str, Any]:
                         text = ((proc.stdout or "") + "\n" + (proc.stderr or "")).lower()
                         logged_out = any(
                             phrase in text
-                            for phrase in ("not logged in", "not signed in", "niet ingelogd", "logged out")
+                            for phrase in ("not logged in", "not signed in", "not authenticated", "niet ingelogd", "logged out")
                         )
                         ready = proc.returncode == 0 and not logged_out
                     detail = "ingelogd" if ready else "niet ingelogd"
@@ -93,7 +102,7 @@ def cli_status() -> dict[str, Any]:
                 from app.desktop_login import claude_desktop, cursor_desktop
 
                 desk = claude_desktop() if name == "claude" else cursor_desktop()
-                login = "claude auth login" if name == "claude" else "agent login"
+                login = "claude auth login" if name == "claude" else "cursor-agent login"
                 app_name = "Claude.app" if name == "claude" else "Cursor.app"
                 if desk.get("logged_in"):
                     detail = (
@@ -191,6 +200,8 @@ async def catalog(force: bool = False) -> list[dict[str, Any]]:
         from app.recommend import role_for_model
 
         for mid in local_ids:
+            if "embed" in mid.lower():
+                continue
             items.append(
                 {
                     "id": f"lmstudio:{mid}",
@@ -271,7 +282,7 @@ async def catalog(force: bool = False) -> list[dict[str, Any]]:
         if not spec or not sub.get("config_dir"):
             continue
         provider, model, cli_name = spec
-        binary = {"claude": ["claude"], "codex": ["codex"], "gemini": ["gemini"], "cursor": ["agent", "cursor-agent"], "grok": ["grok"]}[cli_name]
+        binary = {"claude": ["claude"], "codex": ["codex"], "gemini": ["gemini"], "cursor": CURSOR_BINS, "grok": ["grok"]}[cli_name]
         if not _cli_bin(binary):
             continue
         items.append(
@@ -655,7 +666,7 @@ async def _run_cli(
         if not agent:
             argv.extend(["--rules", "Wijzig geen bestanden en voer geen commando's uit."])
     elif provider == "cursor_cli":
-        binary = _cli_bin(["agent", "cursor-agent"])
+        binary = _cli_bin(CURSOR_BINS)
         if not binary:
             raise RuntimeError("Cursor CLI niet gevonden.")
         argv = [binary, "-p", "--output-format", "text", "--trust"]

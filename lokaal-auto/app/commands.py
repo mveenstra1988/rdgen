@@ -502,12 +502,15 @@ def _doctor() -> str:
     for label, names in (
         ("Claude", ["claude"]),
         ("ChatGPT", ["codex"]),
-        ("Cursor", ["agent", "cursor-agent"]),
+        ("Cursor", ["cursor-agent", "agent"]),
         ("Gemini", ["agy", "gemini"]),
         ("LM Studio", ["lms"]),
         ("Grok", ["grok"]),
     ):
-        found = next((name for name in names if shutil.which(name)), "")
+        from app.providers import _cli_bin
+
+        path = _cli_bin(names)
+        found = Path(path).name if path else ""
         lines.append(f"{label}: {'gevonden als ' + found if found else 'niet gevonden'}")
     root = _workspace()
     lines.append("Werkmap: " + (str(root) if root else "niet gekozen"))
@@ -525,7 +528,7 @@ def _doctor() -> str:
     if missing_systems:
         lines.append("Losgekoppeld: " + ", ".join(missing_systems))
     if data.get("needs_login"):
-        lines.append("Nog inloggen: " + ", ".join(data["needs_login"]))
+        lines.append("Optioneel inloggen: " + ", ".join(data["needs_login"]))
     lines.append("Login doe je zelf met het officiële programma. Deze controle leest geen wachtwoord en geen token.")
     return "\n".join(lines)
 

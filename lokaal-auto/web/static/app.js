@@ -357,6 +357,8 @@ async function refreshStatus() {
   const bits = [];
   bits.push(data.lmstudio.online ? `LM Studio: ${data.lmstudio.models.length} model` : "LM Studio uit");
   const cli = data.cli || {};
+  state.cli = cli;
+  state.models = data.models || [];
   for (const name of ["claude", "codex", "cursor", "grok"]) {
     if (cli[name]?.available) bits.push(name === "codex" ? "ChatGPT aan" : `${name} aan`);
   }
@@ -385,8 +387,9 @@ async function refreshStatus() {
 function fillSettings(status) {
   const cli = status.cli || {};
   document.getElementById("cli-state").textContent = ["claude", "codex", "cursor", "gemini", "antigravity", "grok"]
+    .filter((name) => cli[name]?.binary)
     .map((name) => `${name}: ${cli[name]?.detail || "onbekend"}`)
-    .join(" · ");
+    .join(" · ") || "Geen abonnementen op deze Mac. De lokale modellen antwoorden.";
   const subs = document.getElementById("sub-list");
   subs.innerHTML = "";
   for (const sub of status.subscriptions || []) {
@@ -456,11 +459,12 @@ document.getElementById("new-chat").addEventListener("click", async () => {
     method: "POST",
     body: JSON.stringify({
       project_id: state.projectId || "",
-      style: document.getElementById("style-pick").value,
+      style: startAnswers.style || document.getElementById("style-pick").value,
       incognito: document.getElementById("incognito-on").checked,
     }),
   });
   await openChat(chat.id);
+  if (startAnswers.model) useModel(startAnswers.model);
 });
 
 document.getElementById("chat-search").addEventListener("input", () => {
@@ -523,15 +527,6 @@ document.getElementById("toggle-rail").addEventListener("click", () => {
   localStorage.setItem("vit-rail", collapsed ? "dicht" : "open");
 });
 
-function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  localStorage.setItem("vit-theme", theme);
-  document.getElementById("theme-toggle").textContent = theme === "light" ? "Donker" : "Licht";
-}
-applyTheme(localStorage.getItem("vit-theme") === "light" ? "light" : "dark");
-document.getElementById("theme-toggle").addEventListener("click", () => {
-  applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
-});
 
 document.getElementById("dock-menu").addEventListener("click", () => {
   els.rail.classList.toggle("open");
@@ -1667,6 +1662,7 @@ async function boot() {
     const chats = await api("/api/chats");
     if (chats.chats[0]) await openChat(chats.chats[0].id);
     else showEmpty();
+    await startTour();
   } catch (e) {
     if (e.message !== "Pincode nodig.") els.status.textContent = e.message;
   }
@@ -2393,34 +2389,435 @@ function rememberPanels() {
   });
 }
 
-const TOUR = [
-  ["Werkmap", "Kies bij Instellingen de map waarin de app mag werken."],
-  ["Model", "Laat Auto staan. De app kiest per vraag het model."],
-  ["Chat", "Typ een vraag en druk op Stuur."],
-  ["Bouwen", "Open Bouwen om een website of app te maken en de preview te zien."],
-];
-let tourAt = 0;
-
-function showTour() {
-  if (localStorage.getItem("vit-tour") === "klaar") return;
-  const box = document.getElementById("rondleiding");
-  box.hidden = false;
-  const [title, text] = TOUR[tourAt];
-  document.getElementById("tour-step").textContent = `Stap ${tourAt + 1} van ${TOUR.length}`;
-  document.getElementById("tour-title").textContent = title;
-  document.getElementById("tour-text").textContent = text;
+function optionsOf(id) {
+  return [...document.getElementById(id).options].map((opt) => [opt.value, opt.textContent]);
 }
 
-function endTour() {
-  localStorage.setItem("vit-tour", "klaar");
+const START_LOGINS = [
+  ["claude", "Claude"],
+  ["codex", "ChatGPT"],
+  ["cursor", "Cursor"],
+  ["gemini", "Gemini"],
+  ["grok", "Grok"],
+];
+
+const TOUR = [
+  {
+    title: "Werkmap",
+    text: "In welke map mag de app werken? Chat en Bouwen gebruiken deze map.",
+    fields: [{ key: "workspace", label: "Map", folder: "Kies de werkmap" }],
+  },
+  {
+    title: "Model",
+    text: "De app antwoordt met de lokale modellen op deze Mac. Auto kiest per vraag.",
+    fields: [{ key: "model", label: "Model", options: () => optionsOf("model-pick"), fallback: "auto" }],
+    logins: true,
+  },
+  {
+    title: "Chat",
+    text: "Hoe wil je gesprekken beginnen?",
+    fields: [
+      { key: "style", label: "Stijl", options: () => optionsOf("style-pick"), fallback: "gewoon" },
+      { key: "custom_style", label: "Eigen stijl", area: true, placeholder: "Beschrijf je eigen schrijfstijl." },
+      { key: "work_mode", label: "Modus", options: () => optionsOf("work-mode"), fallback: "agent" },
+      { key: "instructions", label: "Vaste instructies", area: true, placeholder: "Bijvoorbeeld: antwoord in het Nederlands." },
+    ],
+  },
+  {
+    title: "Bouwen",
+    text: "Hoe wil je Bouwen gebruiken?",
+    fields: [
+      { key: "preview", label: "Preview", options: () => [["desktop", "Desktop"], ["phone", "Telefoon"]], fallback: "desktop" },
+      { key: "view", label: "App opent op", options: () => [["chat", "Chat"], ["editor", "Bouwen"]], fallback: "chat" },
+    ],
+  },
+  {
+    title: "Thema",
+    text: "Welk thema wil je? Auto volgt je Mac.",
+    fields: [{ key: "theme", label: "Thema", options: () => optionsOf("theme-pick"), fallback: "auto" }],
+  },
+];
+let tourAt = 0;
+let startAnswers = {};
+let loginTimer = null;
+let loginBusy = false;
+let loginAgain = false;
+const loginWaiting = new Set();
+
+function useModel(id) {
+  if (id && [...els.pick.options].some((o) => o.value === id)) els.pick.value = id;
+}
+
+function applyStart(answers) {
+  startAnswers = answers || {};
+  if (startAnswers.theme) window.vitTheme.use(startAnswers.theme);
+  useModel(startAnswers.model);
+  if (startAnswers.style) document.getElementById("style-pick").value = startAnswers.style;
+  if (startAnswers.work_mode) document.getElementById("work-mode").value = startAnswers.work_mode;
+  if (startAnswers.workspace) document.getElementById("workspace").value = startAnswers.workspace;
+  if (startAnswers.preview === "phone") document.getElementById("bouw-phone").click();
+  if (startAnswers.preview === "desktop") document.getElementById("bouw-desktop").click();
+}
+
+function tourError(message) {
+  const out = document.getElementById("tour-error");
+  out.textContent = message || "";
+  out.hidden = !message;
+}
+
+async function browseFolder(input, prompt) {
+  const data = await api("/api/folder", { method: "POST", body: JSON.stringify({ start: input.value, prompt }) });
+  if (data.path) input.value = data.path;
+  return data.path;
+}
+
+function tourField(field) {
+  const wrap = document.createElement("div");
+  wrap.className = "tour-field";
+  const label = document.createElement("label");
+  label.textContent = field.label;
+  label.htmlFor = "tour-" + field.key;
+  let input;
+  if (field.options) {
+    input = document.createElement("select");
+    for (const [value, text] of field.options()) {
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = text;
+      input.appendChild(opt);
+    }
+    const wanted = startAnswers[field.key] || field.fallback;
+    if ([...input.options].some((o) => o.value === wanted)) input.value = wanted;
+  } else if (field.area) {
+    input = document.createElement("textarea");
+    input.rows = 2;
+    input.placeholder = field.placeholder || "";
+    input.value = startAnswers[field.key] || "";
+  } else {
+    input = document.createElement("input");
+    input.type = "text";
+    input.value = startAnswers[field.key] || (field.key === "workspace" ? startAnswers.suggested_workspace : "") || "";
+  }
+  input.id = "tour-" + field.key;
+  input.dataset.key = field.key;
+  if (field.key === "theme") input.addEventListener("change", () => window.vitTheme.use(input.value));
+  wrap.appendChild(label);
+  if (!field.folder) {
+    wrap.appendChild(input);
+    return wrap;
+  }
+  const row = document.createElement("div");
+  row.className = "tour-folder";
+  const browse = document.createElement("button");
+  browse.type = "button";
+  browse.className = "ghost";
+  browse.id = "tour-browse-" + field.key;
+  browse.textContent = "Bladeren";
+  browse.addEventListener("click", async () => {
+    browse.disabled = true;
+    tourError("");
+    try {
+      const path = await browseFolder(input, field.folder);
+      if (path) applyStart(await api("/api/start", { method: "POST", body: JSON.stringify({ [field.key]: path }) }));
+    } catch (err) {
+      tourError(err.message);
+    } finally {
+      browse.disabled = false;
+    }
+  });
+  row.append(input, browse);
+  wrap.appendChild(row);
+  return wrap;
+}
+
+function loginInfo(name) {
+  const cli = state.cli || {};
+  if (name === "gemini" && cli.antigravity?.binary) return cli.antigravity;
+  return cli[name] || {};
+}
+
+function loginText(name, info) {
+  if (info.available) return "ingelogd";
+  if (info.detail === "uitgezet") return "uitgezet";
+  if (loginWaiting.has(name)) return "Rond het inloggen af in Terminal. De status springt daarna vanzelf om.";
+  if (name === "grok") return "niet ingelogd. De Grok CLI heeft een eigen login, los van Cursor.";
+  return "niet ingelogd";
+}
+
+function hintLine(text, id) {
+  const line = document.createElement("p");
+  line.className = "hint";
+  if (id) line.id = id;
+  line.textContent = text;
+  return line;
+}
+
+function tourLocal() {
+  const local = (state.models || []).filter((model) => model.local);
+  const box = document.createElement("div");
+  box.className = "tour-local";
+  box.id = "tour-local";
+  box.appendChild(hintLine(local.length
+    ? "Lokale modellen klaar: " + local.map((model) => model.label).join(", ")
+    : state.localRuntime === false
+      ? "Er draait nu geen lokaal model."
+      : "De app zet een lokaal model klaar."));
+  if (state.connections?.length) box.appendChild(hintLine("Koppelingen van de app: " + state.connections.join(", ")));
+  return box;
+}
+
+function tourLogins() {
+  const list = document.createElement("div");
+  list.className = "tour-logins";
+  list.id = "tour-logins";
+  const use = startAnswers.use_cli || {};
+  const present = START_LOGINS.filter(([name]) => loginInfo(name).binary);
+  if (!present.length) return list;
+  list.appendChild(hintLine("Abonnementen die al op deze Mac staan. Deze zijn optioneel."));
+  for (const [name, title] of present) {
+    const info = loginInfo(name);
+    if (info.available) loginWaiting.delete(name);
+    const row = document.createElement("div");
+    row.className = "tour-login";
+    row.dataset.login = name;
+    const label = document.createElement("label");
+    label.className = "check";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.dataset.cli = name;
+    box.checked = use[name] !== false;
+    box.addEventListener("change", async () => {
+      tourError("");
+      try {
+        await api("/api/start", { method: "POST", body: JSON.stringify({ use_cli: { [name]: box.checked } }) });
+        startAnswers.use_cli = { ...(startAnswers.use_cli || {}), [name]: box.checked };
+        await checkLogins();
+      } catch (err) {
+        tourError(err.message);
+      }
+    });
+    label.append(box, " " + title);
+    const detail = document.createElement("span");
+    detail.className = "hint";
+    detail.textContent = loginText(name, info);
+    row.append(label, detail);
+    if (!info.available && info.detail !== "uitgezet") {
+      const login = document.createElement("button");
+      login.type = "button";
+      login.className = "ghost";
+      login.textContent = "Inloggen";
+      login.addEventListener("click", async () => {
+        tourError("");
+        try {
+          await api("/api/start/login", { method: "POST", body: JSON.stringify({ name }) });
+          loginWaiting.add(name);
+          detail.textContent = loginText(name, info);
+          watchLogins();
+        } catch (err) {
+          tourError(err.message);
+        }
+      });
+      row.appendChild(login);
+    }
+    list.appendChild(row);
+  }
+  const again = document.createElement("button");
+  again.type = "button";
+  again.className = "ghost";
+  again.id = "tour-refresh";
+  again.textContent = "Vernieuwen";
+  again.addEventListener("click", async () => {
+    again.disabled = true;
+    tourError("");
+    try {
+      await checkLogins();
+    } catch (err) {
+      tourError(err.message);
+    } finally {
+      again.disabled = false;
+    }
+  });
+  list.appendChild(again);
+  return list;
+}
+
+function onModelStep() {
+  return !document.getElementById("rondleiding").hidden && Boolean(TOUR[tourAt]?.logins);
+}
+
+function loginSignature() {
+  const cli = Object.entries(state.cli || {}).map(([name, info]) => name + ":" + info.available + ":" + info.detail + ":" + info.binary);
+  const models = (state.models || []).map((model) => model.id);
+  return JSON.stringify([cli, models, state.connections || [], state.localRuntime]);
+}
+
+async function checkLogins() {
+  if (loginBusy) {
+    loginAgain = true;
+    return;
+  }
+  loginBusy = true;
+  try {
+    const before = loginSignature();
+    const data = await api("/api/start/logins", { method: "POST", body: "{}" });
+    state.cli = data.cli || {};
+    state.models = data.models || [];
+    state.connections = data.connections || [];
+    state.localRuntime = data.local_runtime;
+    if (loginSignature() === before) return;
+    const current = els.pick.value || "auto";
+    els.pick.innerHTML = `<option value="auto">Auto</option>`;
+    for (const model of state.models) els.pick.appendChild(new Option(model.label, model.id));
+    useModel(current);
+    if (!onModelStep()) return;
+    const pick = document.getElementById("tour-model");
+    const chosen = pick.value;
+    pick.innerHTML = "";
+    for (const [value, text] of optionsOf("model-pick")) pick.appendChild(new Option(text, value));
+    pick.value = [...pick.options].some((o) => o.value === chosen) ? chosen : "auto";
+    document.getElementById("tour-local").replaceWith(tourLocal());
+    document.getElementById("tour-logins").replaceWith(tourLogins());
+  } finally {
+    loginBusy = false;
+    if (loginAgain) {
+      loginAgain = false;
+      await checkLogins();
+    }
+  }
+}
+
+function stopWatchingLogins() {
+  clearTimeout(loginTimer);
+  loginTimer = null;
+}
+
+function watchLogins() {
+  stopWatchingLogins();
+  if (!onModelStep()) return;
+  const waiting = START_LOGINS.some(([name]) => {
+    const info = loginInfo(name);
+    return info.binary && !info.available && info.detail !== "uitgezet";
+  });
+  const noLocal = !(state.models || []).some((model) => model.local) && state.localRuntime !== false;
+  if (!waiting && !noLocal) return;
+  loginTimer = setTimeout(async () => {
+    if (!onModelStep()) return;
+    await checkLogins().catch(() => {});
+    watchLogins();
+  }, loginWaiting.size ? 3000 : 8000);
+}
+
+window.addEventListener("focus", () => {
+  if (onModelStep()) checkLogins().catch(() => {});
+});
+
+function showTour() {
+  const step = TOUR[tourAt];
+  stopWatchingLogins();
+  document.getElementById("rondleiding").hidden = false;
+  document.getElementById("tour-step").textContent = `Stap ${tourAt + 1} van ${TOUR.length}`;
+  document.getElementById("tour-title").textContent = step.title;
+  document.getElementById("tour-text").textContent = step.text;
+  tourError("");
+  document.getElementById("tour-next").textContent = tourAt === TOUR.length - 1 ? "Klaar" : "Volgende";
+  const box = document.getElementById("tour-fields");
+  box.innerHTML = "";
+  if (step.logins) box.appendChild(tourLocal());
+  for (const field of step.fields) box.appendChild(tourField(field));
+  if (step.logins) {
+    box.appendChild(tourLogins());
+    checkLogins().catch(() => {}).finally(watchLogins);
+  }
+  const style = document.getElementById("tour-style");
+  const custom = document.getElementById("tour-custom_style");
+  if (style && custom) {
+    const toggle = () => { custom.parentElement.hidden = style.value !== "eigen"; };
+    style.addEventListener("change", toggle);
+    toggle();
+  }
+  const first = box.querySelector("[data-key]");
+  if (first) first.focus();
+}
+
+async function saveTourStep() {
+  const payload = {};
+  for (const input of document.querySelectorAll("#tour-fields [data-key]")) payload[input.dataset.key] = input.value;
+  if ("workspace" in payload && !payload.workspace.trim()) throw new Error("Kies eerst een map.");
+  const logins = [...document.querySelectorAll("#tour-fields [data-cli]")];
+  if (logins.length) payload.use_cli = Object.fromEntries(logins.map((box) => [box.dataset.cli, box.checked]));
+  applyStart(await api("/api/start", { method: "POST", body: JSON.stringify(payload) }));
+}
+
+async function startTour() {
+  try {
+    const answers = await api("/api/start");
+    applyStart(answers);
+    if (!answers.done) {
+      tourAt = 0;
+      showTour();
+    } else if (answers.view === "editor") {
+      showView("editor");
+    }
+  } catch (_) {}
+}
+
+async function endTour() {
   document.getElementById("rondleiding").hidden = true;
+  stopWatchingLogins();
+  try {
+    applyStart(await api("/api/start", { method: "POST", body: JSON.stringify({ done: true }) }));
+    if (startAnswers.view === "editor") showView("editor");
+    await refreshStatus();
+    useModel(startAnswers.model);
+  } catch (_) {}
 }
 
 document.getElementById("tour-skip").addEventListener("click", endTour);
-document.getElementById("tour-next").addEventListener("click", () => {
-  tourAt += 1;
-  if (tourAt >= TOUR.length) endTour();
-  else showTour();
+document.getElementById("tour-next").addEventListener("click", async () => {
+  const next = document.getElementById("tour-next");
+  next.disabled = true;
+  try {
+    await saveTourStep();
+    tourAt += 1;
+    if (tourAt >= TOUR.length) await endTour();
+    else showTour();
+  } catch (err) {
+    tourError(err.message);
+  } finally {
+    next.disabled = false;
+  }
+});
+document.getElementById("tour-fields").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && event.target.matches("input[type=text]")) {
+    event.preventDefault();
+    document.getElementById("tour-next").click();
+  }
+});
+
+document.getElementById("workspace-browse").addEventListener("click", async () => {
+  const msg = document.getElementById("settings-msg");
+  try {
+    const path = await browseFolder(document.getElementById("workspace"), "Kies de werkmap");
+    if (!path) return;
+    startAnswers = await api("/api/start", { method: "POST", body: JSON.stringify({ workspace: path }) });
+    msg.textContent = "Werkmap bewaard.";
+    await refreshStatus();
+  } catch (err) {
+    msg.textContent = err.message;
+  }
+});
+document.getElementById("kennis-browse").addEventListener("click", async () => {
+  try {
+    await browseFolder(document.getElementById("kennis-map"), "Kies de map voor de kennisbank");
+  } catch (err) {
+    document.getElementById("kennis-out").textContent = err.message;
+  }
+});
+document.getElementById("tour-again").addEventListener("click", async () => {
+  els.settings.close();
+  applyStart(await api("/api/start"));
+  tourAt = 0;
+  showTour();
 });
 
 document.getElementById("bouw-terminal-run").addEventListener("click", async () => {
@@ -2438,10 +2835,10 @@ async function loadKoppelingen() {
   try {
     const data = await api("/api/koppelingen");
     const lines = [];
-    (data.cli || []).forEach((item) => lines.push(item.name + ": " + item.detail + (!item.ready && item.login ? " (" + item.login + ")" : "")));
+    (data.cli || []).filter((item) => item.present).forEach((item) => lines.push(item.name + ": " + item.detail + (!item.ready && item.login ? " (" + item.login + ")" : "")));
     lines.push("MCP: " + ((data.mcp || []).map((item) => item.name).join(", ") || "geen"));
     lines.push("SSH: " + ((data.ssh_hosts || []).slice(0, 12).join(", ") || "geen"));
-    if ((data.needs_login || []).length) lines.push("Nog inloggen: " + data.needs_login.join(", "));
+    if ((data.needs_login || []).length) lines.push("Optioneel inloggen: " + data.needs_login.join(", "));
     if (data.github_mcp) lines.push("GitHub MCP: binary aanwezig");
     lines.push("Office365 MCP: " + (data.office365 ? "startbestand aanwezig" : "geen startbestand"));
     (data.systems || []).forEach((item) => {
@@ -2674,6 +3071,5 @@ if (kennisZoek) {
 }
 
 rememberPanels();
-showTour();
 
 boot();

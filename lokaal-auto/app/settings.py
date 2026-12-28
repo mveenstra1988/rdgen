@@ -49,6 +49,8 @@ def _default() -> dict[str, Any]:
         "servicehub_persona": "saskia",
         "servicehub_auto_send": False,
         "source_settings": {},
+        "start": {},
+        "theme": "auto",
     }
 
 
@@ -101,6 +103,23 @@ def _servicehub_token_set(data: dict[str, Any]) -> bool:
     return bool(token_from_settings(data))
 
 
+THEMES = ("auto", "light", "dark")
+
+
+def theme_of(data: dict[str, Any]) -> str:
+    value = str(data.get("theme") or "auto")
+    return value if value in THEMES else "auto"
+
+
+def set_theme(value: str) -> str:
+    if value not in THEMES:
+        raise ValueError("Kies Auto, Licht of Donker.")
+    data = load()
+    data["theme"] = value
+    save(data)
+    return value
+
+
 def public_settings() -> dict[str, Any]:
     data = load()
     return {
@@ -117,6 +136,7 @@ def public_settings() -> dict[str, Any]:
         ),
         "instructions": data.get("instructions") or "",
         "custom_style": data.get("custom_style") or "",
+        "theme": theme_of(data),
         "accounts": [],
         "subscriptions": [_public_subscription(item) for item in data.get("subscriptions") or [] if isinstance(item, dict)],
         "servicehub_url": data.get("servicehub_url") or "https://servicehub.vitwerkplek.nl",
@@ -142,7 +162,7 @@ def _public_subscription(item: dict[str, Any]) -> dict[str, Any]:
     provider = str(item.get("provider") or "")
     folder = str(item.get("config_dir") or "")
     env_name = SUBSCRIPTION_ENV.get(provider, "")
-    binary = {"claude": "claude", "codex": "codex", "gemini": "gemini", "cursor": "agent", "grok": "grok"}.get(provider, "")
+    binary = {"claude": "claude", "codex": "codex", "gemini": "gemini", "cursor": "cursor-agent", "grok": "grok"}.get(provider, "")
     login = f"{env_name}={folder} {binary} login" if provider in {"codex", "cursor", "grok"} else f"{env_name}={folder} {binary} auth login"
     if provider == "gemini":
         login = f"{env_name}={folder} gemini"

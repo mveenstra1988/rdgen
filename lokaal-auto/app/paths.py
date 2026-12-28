@@ -21,8 +21,38 @@ def tool_dirs() -> list[Path]:
     return found
 
 
+# Een Cursor-agent die deze app start, geeft zijn eigen sessie mee. Daarmee
+# ziet de Cursor CLI de gewone login van de gebruiker niet.
+_INHERITED_AGENT_ENV = (
+    "AGENT_CLI_CREDENTIAL_STORE",
+    "AGENT_CLI_WORKER_SIGNAL_HANDLED",
+    "AGENT_TRANSCRIPTS",
+    "CURSOR_AGENT",
+    "CURSOR_AGENT_WORKER_EXTENSION",
+    "CURSOR_AGENT_WORKER_ID",
+    "CURSOR_AGENT_STORE_FILES_DIR",
+    "CURSOR_AGENT_STORE_SHARED_PATHS",
+    "CURSOR_CONVERSATION_ID",
+    "CURSOR_DATA_DIR",
+    "CURSOR_INVOKED_AS",
+    "CURSOR_REQUEST_ID",
+    "CURSOR_WORKER_IDLE_RELEASE_TIMEOUT",
+    "CURSOR_WORKER_RUN_SCRATCH_DIR",
+    "__CURSOR_SANDBOX_ENV_PRESERVE",
+)
+
+
+def drop_inherited_agent_env() -> None:
+    for name in _INHERITED_AGENT_ENV:
+        os.environ.pop(name, None)
+
+
 def ensure_tool_path() -> str:
-    parts = [part for part in os.environ.get("PATH", "").split(os.pathsep) if part]
+    drop_inherited_agent_env()
+    parts = [
+        part for part in os.environ.get("PATH", "").split(os.pathsep)
+        if part and "cursor-agent-worker" not in part
+    ]
     seen = set(parts)
     for folder in tool_dirs():
         text = str(folder)

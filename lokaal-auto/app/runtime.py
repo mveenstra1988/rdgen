@@ -27,7 +27,16 @@ def lms_bin() -> str | None:
     override = os.environ.get("LOKAAL_AUTO_LMS", "").strip()
     if override:
         return override
-    return shutil.which("lms")
+    found = shutil.which("lms")
+    if found or os.environ.get("LOKAAL_AUTO_HOME", "").strip() or os.environ.get("PYTEST_CURRENT_TEST"):
+        return found
+    for candidate in (
+        Path.home() / ".lmstudio" / "bin" / "lms",
+        Path("/Applications/LM Studio.app/Contents/Resources/app/.webpack/lms"),
+    ):
+        if candidate.is_file():
+            return str(candidate)
+    return None
 
 
 async def _run(args: list[str], timeout: float = 30) -> tuple[int, str]:

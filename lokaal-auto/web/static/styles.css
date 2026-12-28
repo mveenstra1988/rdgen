@@ -57,6 +57,7 @@ html[data-theme="light"] {
   --glass: rgba(255, 255, 255, 0.78);
   --glass-strong: rgba(255, 255, 255, 0.92);
   --shadow: 0 16px 36px rgba(30, 48, 72, 0.12);
+  --warn: #a33b22;
   background: #eef3f8;
   color: var(--ink);
 }
@@ -85,6 +86,24 @@ html[data-theme="light"] body {
 .tour { position: fixed; inset: 0; background: rgba(4, 8, 14, 0.55); display: grid; place-items: center; z-index: 6; }
 .tour-card { width: min(420px, calc(100vw - 32px)); padding: 18px; border-radius: 18px; background: var(--glass-strong); border: 1px solid var(--line); }
 .tour-card h2 { margin: 6px 0; }
+.tour-card { background: #101622; }
+html[data-theme="light"] .tour-card { background: #f4f7fb; }
+.tour-card { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
+.tour-fields { display: flex; flex-direction: column; gap: 12px; margin: 12px 0 16px; }
+.tour-field { display: flex; flex-direction: column; gap: 4px; }
+.tour-fields [data-key] { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: rgba(127, 127, 127, 0.12); color: var(--ink); }
+.tour-folder { display: flex; gap: 8px; align-items: stretch; }
+.tour-folder input { flex: 1; min-width: 0; }
+.tour-folder button { flex: none; }
+.tour-field[hidden] { display: none; }
+.tour-local { display: flex; flex-direction: column; gap: 4px; }
+.tour-local .hint, .tour-logins > .hint { margin: 0; overflow-wrap: anywhere; }
+.tour-logins { display: flex; flex-direction: column; gap: 8px; }
+.tour-login { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; }
+.tour-login .check { display: flex; gap: 6px; align-items: center; justify-content: flex-start; }
+.tour-login .hint { margin: 0; overflow-wrap: anywhere; }
+.tour-fields option { color: #122; background: #fff; }
+#tour-error { color: var(--warn); margin: 0 0 12px; }
 .rules-box { display: flex; flex-direction: column; gap: 4px; margin: 0 14px 8px; color: var(--muted); font-size: 0.82rem; }
 .rules-box textarea { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: rgba(255,255,255,0.04); }
 #live-changes { margin: 0 14px 8px; }
@@ -157,7 +176,8 @@ body.venster-page { overflow: auto; }
 .venster iframe { flex: 1; min-height: 420px; width: 100%; border: 1px solid var(--line); border-radius: 14px; background: white; }
 .venster textarea, .venster input, .venster select { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: rgba(255,255,255,0.06); color: var(--ink); }
 .venster textarea { min-height: 90px; }
-.venster option { color: #122; }
+.venster option { color: #122; background: #fff; }
+html[data-theme="light"] .chat-group.customer summary, html[data-theme="light"] .rail-label.customer { color: #9a4f12; }
 .card input, .card textarea, .card select, #bot-task, .sheet input, .sheet textarea, .sheet select, .login input {
   border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; background: rgba(255,255,255,0.04);
 }

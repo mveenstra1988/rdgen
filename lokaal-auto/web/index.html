@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>VIT AI system</title>
-  <link rel="stylesheet" href="/static/styles.css?v=venster">
+  <link rel="stylesheet" href="/static/styles.css?v=start3">
+  <script src="/static/theme.js?v=start3"></script>
 </head>
 <body>
   <div id="login" class="login" hidden>
@@ -62,7 +63,14 @@
             <pre id="pack-body" class="output"></pre>
           </details>
         </div>
-        <button id="theme-toggle" class="ghost" type="button">Licht</button>
+        <label class="picker" id="theme-wrap">
+          <span>Thema</span>
+          <select id="theme-pick" data-theme-pick aria-label="Thema">
+            <option value="auto">Auto</option>
+            <option value="light">Licht</option>
+            <option value="dark">Donker</option>
+          </select>
+        </label>
         <label class="picker" id="model-wrap">
           <span>Deze vraag</span>
           <select id="model-pick"><option value="auto">Auto</option></select>
@@ -553,9 +561,11 @@
 
   <div id="rondleiding" class="tour" hidden>
     <div class="tour-card">
-      <p id="tour-step" class="hint">Stap 1 van 4</p>
+      <p id="tour-step" class="hint">Stap 1 van 5</p>
       <h2 id="tour-title">Werkmap</h2>
-      <p id="tour-text">Kies bij Instellingen de map waarin de app mag werken.</p>
+      <p id="tour-text">In welke map mag de app werken?</p>
+      <div id="tour-fields" class="tour-fields"></div>
+      <p id="tour-error" class="hint" role="alert" hidden></p>
       <div class="row">
         <button id="tour-skip" class="ghost" type="button">Overslaan</button>
         <button id="tour-next" class="primary" type="button">Volgende</button>
@@ -572,7 +582,11 @@
       <section>
         <h3>Werkmap</h3>
         <p class="hint">Kies de map waarin Claude, ChatGPT en Cursor bestanden mogen lezen en aanpassen, net als in die programma's zelf.</p>
-        <input id="workspace" placeholder="/Users/jij/project">
+        <div class="tour-folder">
+          <input id="workspace" aria-label="Werkmap">
+          <button id="workspace-browse" class="ghost" type="button">Bladeren</button>
+        </div>
+        <button id="tour-again" class="ghost" type="button">Startvragen opnieuw</button>
         <label>Vaste instructies<textarea id="instructions" rows="3" placeholder="Hoe moet de AI altijd werken?"></textarea></label>
         <label>Eigen stijl<textarea id="custom-style" rows="2" placeholder="Geldt als je bij Stijl Eigen kiest."></textarea></label>
       </section>
@@ -621,7 +635,10 @@
       <section>
         <h3>Kennisbank</h3>
         <p class="hint">Index van een map of project. Zoeken blijft op deze Mac en noemt het bestand. Het lokale embeddingmodel wordt gebruikt als het klaarstaat.</p>
-        <input id="kennis-map" placeholder="Map, leeg is de werkmap">
+        <div class="tour-folder">
+          <input id="kennis-map" placeholder="Map, leeg is de werkmap">
+          <button id="kennis-browse" class="ghost" type="button">Bladeren</button>
+        </div>
         <div class="row">
           <button id="kennis-index" class="ghost" type="button">Map indexeren</button>
           <button id="kennis-zoek" class="ghost" type="button">Zoeken in kennisbank</button>
@@ -648,13 +665,13 @@
       </section>
       <section>
         <h3>Abonnementen</h3>
-        <p class="hint">Alleen abonnementen. Log in met het officiële programma. De app vraagt geen sleutel en leest geen login uit.</p>
+        <p class="hint">Optioneel. De app antwoordt met de lokale modellen en gebruikt een abonnement alleen als dat al op deze Mac staat. De app vraagt geen sleutel en leest geen login uit.</p>
         <label class="check"><input id="cli-claude" type="checkbox" checked> Claude</label>
         <label class="check"><input id="cli-codex" type="checkbox" checked> ChatGPT</label>
         <label class="check"><input id="cli-cursor" type="checkbox" checked> Cursor</label>
         <label class="check"><input id="cli-gemini" type="checkbox" checked> Gemini</label>
         <label class="check"><input id="cli-grok" type="checkbox" checked> Grok</label>
-        <p class="hint">Een Gemini-abonnement loopt via Antigravity. Log één keer in met <code>agy</code>. Grok loopt via het officiële programma. Log in met <code>grok login</code>.</p>
+        <p class="hint">Gemini loopt via Antigravity (<code>agy login</code>). Cursor loopt via <code>cursor-agent login</code>. De Grok CLI heeft een eigen login met <code>grok login</code>.</p>
         <p id="cli-state" class="hint"></p>
         <p class="hint">Nog een abonnement van dezelfde aanbieder krijgt een eigen map. Log daarna zelf in met het getoonde commando. De app leest die login niet uit.</p>
         <div class="row">
@@ -747,6 +764,6 @@
   </dialog>
 
   <script src="/static/help.js"></script>
-  <script src="/static/app.js?v=venster3"></script>
+  <script src="/static/app.js?v=start3"></script>
 </body>
 </html>

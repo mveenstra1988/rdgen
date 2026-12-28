@@ -88,7 +88,11 @@ async def bouw(beschrijving: str, soort: str = "pagina") -> dict[str, Any]:
     from app.privacy import prepare, restore
 
     models = await providers.catalog(force=True)
-    decision = router.plan(text, models, None, None)
+    from app import start
+
+    chosen = start.current()["model"]
+    pinned = chosen if any(item.get("id") == chosen for item in models) else None
+    decision = router.plan(text, models, None, pinned)
     history = [
         {
             "role": "system",

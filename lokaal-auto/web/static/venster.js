@@ -38,10 +38,16 @@ async function openChatWindow() {
     const text = document.getElementById("venster-input").value.trim();
     if (!text) return;
     document.getElementById("venster-status").textContent = "Bezig…";
+    const start = await api("/api/start").catch(() => ({}));
     const res = await fetch("/api/chats/" + id + "/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, model: "auto", work_mode: "plan" }),
+      body: JSON.stringify({
+        text,
+        model: start.model || "auto",
+        work_mode: start.work_mode || "plan",
+        style: start.style || null,
+      }),
     });
     await res.text();
     document.getElementById("venster-input").value = "";

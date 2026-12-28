@@ -46,15 +46,6 @@ COMPUTER_USE_BIN = (
 )
 
 
-def _which(names: list[str]) -> str:
-    ensure_tool_path()
-    for name in names:
-        path = shutil.which(name)
-        if path:
-            return path
-    return ""
-
-
 def redact(text: str) -> str:
     cleaned = SECRETISH.sub(lambda m: m.group(1) + "=weggelaten", text or "")
     return LONG_SECRET.sub("[weggelaten]", cleaned)
@@ -68,13 +59,14 @@ def cli_inventory() -> list[dict[str, Any]]:
     labels = {
         "claude": ("Claude", ["claude"], "claude auth login"),
         "codex": ("ChatGPT", ["codex"], "codex login"),
-        "cursor": ("Cursor", ["agent", "cursor-agent"], "agent login"),
+        "cursor": ("Cursor", providers.CURSOR_BINS, "cursor-agent login"),
         "antigravity": ("Gemini", ["agy", "gemini"], "agy login"),
         "grok": ("Grok", ["grok"], "grok login"),
     }
     for key, (label, bins, login) in labels.items():
         item = status.get(key) or {}
-        binary = _which(bins)
+        ensure_tool_path()
+        binary = providers._cli_bin(bins) or ""
         detail = str(item.get("detail") or ("gevonden" if binary else "niet gevonden"))
         ready = bool(item.get("available") or item.get("ready"))
         if binary and not ready and login not in detail:

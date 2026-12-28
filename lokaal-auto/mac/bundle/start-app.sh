@@ -10,6 +10,11 @@ export PYTHONDONTWRITEBYTECODE=1
 
 LOG_DIR="${HOME}/Library/Logs/VIT AI system"
 SUPPORT="${HOME}/Library/Application Support/VIT AI system"
+VENV="$SUPPORT/venv"
+if [[ -n "${LOKAAL_AUTO_APP_HOME:-}" ]]; then
+  SUPPORT="$LOKAAL_AUTO_APP_HOME"
+  LOG_DIR="$LOKAAL_AUTO_APP_HOME/logs"
+fi
 mkdir -p "$LOG_DIR" "$SUPPORT"
 LOG="$LOG_DIR/server.log"
 
@@ -21,7 +26,6 @@ fail() {
 
 trap 'echo "Fout: startscript stopte op regel $LINENO" >>"$LOG"' ERR
 
-VENV="$SUPPORT/venv"
 if [[ ! -x "$VENV/bin/python" ]] || ! "$VENV/bin/python" -c 'import fastapi, uvicorn' >/dev/null 2>&1; then
   PYTHON=""
   for candidate in /opt/homebrew/bin/python3 /usr/local/bin/python3 python3; do

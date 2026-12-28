@@ -309,6 +309,115 @@ async def post_settings(body: SettingsIn):
     return data
 
 
+class ThemeIn(BaseModel):
+    theme: str
+
+
+@app.get("/api/theme")
+async def get_theme():
+    return {"theme": settings_mod.theme_of(settings_mod.load())}
+
+
+@app.post("/api/theme")
+async def post_theme(body: ThemeIn):
+    try:
+        return {"theme": settings_mod.set_theme(body.theme)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class StartIn(BaseModel):
+    theme: str | None = None
+    workspace: str | None = None
+    model: str | None = None
+    style: str | None = None
+    work_mode: str | None = None
+    preview: str | None = None
+    view: str | None = None
+    instructions: str | None = None
+    custom_style: str | None = None
+    use_cli: dict[str, bool] | None = None
+    done: bool | None = None
+
+
+@app.get("/api/start")
+async def get_start():
+    from app import start
+
+    return start.current()
+
+
+@app.post("/api/start")
+async def post_start(body: StartIn):
+    from app import start
+
+    try:
+        saved = start.save(body.model_dump(exclude_none=True))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if body.use_cli is not None:
+        providers.clear_catalog_cache()
+    return saved
+
+
+class FolderIn(BaseModel):
+    start: str = ""
+    prompt: str = "Kies een map"
+
+
+@app.post("/api/folder")
+async def choose_folder(body: FolderIn, request: Request):
+    import asyncio
+
+    from app import start
+
+    if not is_local(_client_host(request)):
+        raise HTTPException(403, "De mapkiezer werkt alleen op de Mac zelf.")
+    try:
+        path = await asyncio.to_thread(start.pick_folder, body.start, body.prompt)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"path": path}
+
+
+class StartLoginIn(BaseModel):
+    name: str
+
+
+@app.post("/api/start/login")
+async def start_login(body: StartLoginIn, request: Request):
+    import asyncio
+
+    from app import start
+
+    if not is_local(_client_host(request)):
+        raise HTTPException(403, "Inloggen kan alleen op de Mac zelf.")
+    try:
+        command = await asyncio.to_thread(start.open_login, body.name)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True, "command": command}
+
+
+@app.post("/api/start/logins")
+async def start_logins():
+    import asyncio
+
+    from app import start
+
+    before = dict(providers._cli_cache["items"] or {})
+    cli = await asyncio.to_thread(providers.cli_status, True)
+    changed = {k: v.get("available") for k, v in before.items()} != {k: v.get("available") for k, v in cli.items()}
+    has_local = any(item.get("local") for item in providers._models_cache["items"])
+    models = await providers.catalog(force=changed or not has_local)
+    return {
+        "cli": cli,
+        "models": models,
+        "local_runtime": bool(runtime.lms_bin()),
+        "connections": await asyncio.to_thread(start.connections),
+    }
+
+
 @app.post("/api/accounts")
 async def post_account(body: AccountIn):
     try:
@@ -350,8 +459,14 @@ async def chats(q: str = "", project: str = ""):
 
 @app.post("/api/chats")
 async def new_chat(body: ChatCreateIn | None = None):
+    from app import start
+
     body = body or ChatCreateIn()
-    return store.create_chat(project_id=body.project_id, style=body.style, incognito=body.incognito)
+    style = body.style if "style" in body.model_fields_set else (start.current()["style"] or body.style)
+    chat = store.create_chat(project_id=body.project_id, style=style, incognito=body.incognito)
+    if start.apply_to_chat(chat):
+        store.save_chat(chat)
+    return chat
 
 
 @app.patch("/api/chats/{chat_id}")
