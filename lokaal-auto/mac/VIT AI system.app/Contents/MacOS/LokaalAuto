@@ -10,7 +10,6 @@ cd "$ROOT"
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:${HOME}/.local/bin:${HOME}/.lmstudio/bin:${HOME}/.grok/bin:${HOME}/Library/Application Support/fnm/aliases/default/bin:${HOME}/.local/share/fnm/aliases/default/bin:${PATH}"
 
-PORT="${LOKAAL_AUTO_PORT:-8788}"
 LOG_DIR="${HOME}/Library/Logs/VIT AI system"
 mkdir -p "$LOG_DIR"
 
@@ -46,19 +45,39 @@ cleanup() {
     wait "$SERVER_PID" 2>/dev/null || true
   fi
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
-"$VENV/bin/python" -m app >>"$LOG_DIR/server.log" 2>&1 &
-SERVER_PID=$!
+fail() {
+  osascript -e "display dialog \"$1\" buttons {\"OK\"} default button 1" >/dev/null || true
+  exit 1
+}
 
-for _ in $(seq 1 40); do
-  if curl -fsS "http://127.0.0.1:${PORT}/api/health" >/dev/null 2>&1; then
-    break
+read -r ACTION PORT < <("$VENV/bin/python" -m app.port) || fail "VIT AI system vond geen vrije poort."
+export LOKAAL_AUTO_PORT="$PORT"
+
+if [[ "$ACTION" != "reuse" ]]; then
+  "$VENV/bin/python" -m app >>"$LOG_DIR/server.log" 2>&1 &
+  SERVER_PID=$!
+
+  READY=0
+  for _ in $(seq 1 240); do
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      break
+    fi
+    if "$VENV/bin/python" -m app.port check "$PORT"; then
+      READY=1
+      break
+    fi
+    sleep 0.25
+  done
+  if [[ "$READY" != "1" ]]; then
+    fail "VIT AI system kon niet starten. Zie ~/Library/Logs/VIT AI system/server.log."
   fi
-  sleep 0.25
-done
+fi
 
 URL="http://127.0.0.1:${PORT}"
+echo "VIT AI system venster: ${URL}" >>"$LOG_DIR/server.log"
 if [[ -d "/Applications/Google Chrome.app" ]]; then
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --app="$URL" --user-data-dir="$HOME/Library/Application Support/VIT AI system/chrome" >/dev/null 2>&1 &
   WINDOW_PID=$!

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
@@ -14,9 +13,9 @@ from pydantic import BaseModel, Field
 
 from app import bots, engine, importer, projects, providers, runtime, settings as settings_mod, skills, store, tools
 from app.netinfo import is_local, lan_urls
+from app.port import APP_NAME, server_port
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-PORT = int(os.environ.get("LOKAAL_AUTO_PORT", "8788"))
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -259,7 +258,7 @@ async def ontwerp_preview(design_id: str):
 
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "name": "VIT AI system"}
+    return {"ok": True, "name": APP_NAME}
 
 
 @app.post("/api/login")
@@ -284,7 +283,7 @@ async def status(request: Request):
         "models": catalog,
         "lan": {
             "enabled": bool(cfg.get("lan_enabled")),
-            "urls": lan_urls(PORT) if cfg.get("lan_enabled") else [],
+            "urls": lan_urls(server_port()) if cfg.get("lan_enabled") else [],
             "local": is_local(_client_host(request)),
         },
         "quality_review": bool(cfg.get("quality_review")),
@@ -294,7 +293,7 @@ async def status(request: Request):
 @app.get("/api/settings")
 async def get_settings():
     data = settings_mod.public_settings()
-    data["lan_urls"] = lan_urls(PORT) if data["lan_enabled"] else []
+    data["lan_urls"] = lan_urls(server_port()) if data["lan_enabled"] else []
     return data
 
 
@@ -306,7 +305,7 @@ async def post_settings(body: SettingsIn):
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     providers.clear_catalog_cache()
-    data["lan_urls"] = lan_urls(PORT) if data["lan_enabled"] else []
+    data["lan_urls"] = lan_urls(server_port()) if data["lan_enabled"] else []
     return data
 
 
