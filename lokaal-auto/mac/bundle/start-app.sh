@@ -49,6 +49,17 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
+PROFILE="$SUPPORT/chrome"
+REPLACED="$("$VENV/bin/python" -m app.port replace 2>>"$LOG" || echo 0)"
+if [[ "$REPLACED" != "0" ]]; then
+  echo "Oude versie van VIT AI system gestopt." >>"$LOG"
+  /usr/bin/pkill -f -- "--user-data-dir=$PROFILE" 2>/dev/null || true
+  for _ in $(seq 1 50); do
+    /usr/bin/pgrep -f -- "--user-data-dir=$PROFILE" >/dev/null 2>&1 || break
+    sleep 0.1
+  done
+fi
+
 CHOICE="$("$VENV/bin/python" -m app.port 2>>"$LOG")" || fail "VIT AI system vond geen vrije poort."
 read -r ACTION PORT <<<"$CHOICE"
 export LOKAAL_AUTO_PORT="$PORT"
@@ -76,7 +87,14 @@ fi
 URL="http://127.0.0.1:${PORT}"
 echo "VIT AI system venster: ${URL}" >>"$LOG"
 
-PROFILE="$SUPPORT/chrome"
+# Een achtergebleven venster hoort bij een server die niet meer draait.
+if [[ "$ACTION" != "reuse" ]] && /usr/bin/pgrep -f -- "--user-data-dir=$PROFILE" >/dev/null 2>&1; then
+  /usr/bin/pkill -f -- "--user-data-dir=$PROFILE" 2>/dev/null || true
+  for _ in $(seq 1 50); do
+    /usr/bin/pgrep -f -- "--user-data-dir=$PROFILE" >/dev/null 2>&1 || break
+    sleep 0.1
+  done
+fi
 if [[ -d "/Applications/Google Chrome.app" ]]; then
   /usr/bin/open -n -W -a "/Applications/Google Chrome.app" --args \
     --app="$URL" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check >>"$LOG" 2>&1 || true

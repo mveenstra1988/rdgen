@@ -85,7 +85,7 @@ def test_foreign_server_is_not_reused(monkeypatch):
 
 def test_running_app_is_reused(monkeypatch):
     base = _base(monkeypatch)
-    server = _http(base, {"ok": True, "name": port_mod.APP_NAME})
+    server = _http(base, {"ok": True, "name": port_mod.APP_NAME, "build": port_mod.BUILD})
     try:
         assert port_mod.choose_port(base) == ("reuse", base)
     finally:
@@ -93,7 +93,7 @@ def test_running_app_is_reused(monkeypatch):
         server.server_close()
 
     blocker = _empty(base)
-    fallback = _http(base + 1, {"ok": True, "name": port_mod.APP_NAME})
+    fallback = _http(base + 1, {"ok": True, "name": port_mod.APP_NAME, "build": port_mod.BUILD})
     try:
         assert port_mod.choose_port(base) == ("reuse", base + 1)
     finally:
@@ -126,3 +126,30 @@ def test_launcher_and_windows_follow_chosen_port():
     assert 'export LOKAAL_AUTO_PORT="$PORT"' in launcher
     for name in ("app.js", "venster.js"):
         assert "8788" not in (ROOT / "web" / "static" / name).read_text(encoding="utf-8")
+
+
+def test_other_version_is_not_reused(monkeypatch):
+    base = _base(monkeypatch)
+    old = _http(base, {"ok": True, "name": port_mod.APP_NAME})
+    try:
+        action, chosen = port_mod.choose_port(base)
+        assert action == "start" and chosen != base
+        assert port_mod.stale_ports(base) == [base]
+        # Een proces dat geen VIT AI system-server is, blijft draaien.
+        assert port_mod.stop_stale(base) == 0
+    finally:
+        old.shutdown()
+        old.server_close()
+
+
+def test_health_reports_bundle_version(tmp_path, monkeypatch):
+    import plistlib
+
+    monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path / "config"))
+    from app.main import app
+
+    info = plistlib.loads((ROOT / "mac" / "bundle" / "Info.plist").read_bytes())
+    health = TestClient(app).get("/api/health").json()
+    assert health["version"] == info["CFBundleShortVersionString"]
+    assert health["build"] == port_mod.BUILD
+    assert "-m app.port replace" in (ROOT / "mac" / "bundle" / "start-app.sh").read_text(encoding="utf-8")

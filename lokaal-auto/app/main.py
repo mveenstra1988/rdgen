@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from app import bots, engine, importer, projects, providers, runtime, settings as settings_mod, skills, store, tools
 from app.netinfo import is_local, lan_urls
-from app.port import APP_NAME, server_port
+from app.port import APP_NAME, APP_VERSION, BUILD, server_port
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 
@@ -56,7 +56,7 @@ async def _run_due_tasks():
             tasks.mark_ran(str(task.get("id") or ""), chat["id"])
 
 
-app = FastAPI(title="VIT AI system", version="0.6.0", lifespan=lifespan)
+app = FastAPI(title="VIT AI system", version=APP_VERSION, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
 
 
@@ -238,12 +238,12 @@ async def gate(request: Request, call_next):
 
 @app.get("/")
 async def index():
-    return FileResponse(WEB / "index.html")
+    return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/venster")
 async def venster():
-    return FileResponse(WEB / "venster.html")
+    return FileResponse(WEB / "venster.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/ontwerp/{design_id}/index.html")
@@ -258,7 +258,7 @@ async def ontwerp_preview(design_id: str):
 
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "name": APP_NAME}
+    return {"ok": True, "name": APP_NAME, "version": APP_VERSION, "build": BUILD}
 
 
 @app.post("/api/login")
