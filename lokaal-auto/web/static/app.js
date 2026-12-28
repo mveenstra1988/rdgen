@@ -2442,7 +2442,7 @@ let startAnswers = {};
 let loginTimer = null;
 let loginBusy = false;
 let loginAgain = false;
-const loginWaiting = new Set();
+const loginWaiting = new Map();
 
 function useModel(id) {
   if (id && [...els.pick.options].some((o) => o.value === id)) els.pick.value = id;
@@ -2539,7 +2539,7 @@ function loginInfo(name) {
 function loginText(name, info) {
   if (info.available) return "ingelogd";
   if (info.detail === "uitgezet") return "uitgezet";
-  if (loginWaiting.has(name)) return "Rond het inloggen af in Terminal. De status springt daarna vanzelf om.";
+  if (loginWaiting.has(name)) return "Rond het inloggen af. Daarna komt VIT AI system vanzelf terug.";
   if (name === "grok") return "niet ingelogd. De Grok CLI heeft een eigen login, los van Cursor.";
   return "niet ingelogd";
 }
@@ -2610,7 +2610,7 @@ function tourLogins() {
         tourError("");
         try {
           await api("/api/start/login", { method: "POST", body: JSON.stringify({ name }) });
-          loginWaiting.add(name);
+          loginWaiting.set(name, Date.now());
           detail.textContent = loginText(name, info);
           watchLogins();
         } catch (err) {
@@ -2693,7 +2693,17 @@ function stopWatchingLogins() {
 
 function watchLogins() {
   stopWatchingLogins();
-  if (!onModelStep()) return;
+  for (const [name, since] of loginWaiting) {
+    if (loginInfo(name).available || Date.now() - since > 600000) loginWaiting.delete(name);
+  }
+  if (!onModelStep()) {
+    if (!loginWaiting.size) return;
+    loginTimer = setTimeout(async () => {
+      await checkLogins().catch(() => {});
+      watchLogins();
+    }, 3000);
+    return;
+  }
   const waiting = START_LOGINS.some(([name]) => {
     const info = loginInfo(name);
     return info.binary && !info.available && info.detail !== "uitgezet";
@@ -2707,8 +2717,12 @@ function watchLogins() {
   }, loginWaiting.size ? 3000 : 8000);
 }
 
-window.addEventListener("focus", () => {
-  if (onModelStep()) checkLogins().catch(() => {});
+function recheckLogins() {
+  if (onModelStep() || loginWaiting.size) checkLogins().catch(() => {});
+}
+window.addEventListener("focus", recheckLogins);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) recheckLogins();
 });
 
 function showTour() {
@@ -2727,6 +2741,8 @@ function showTour() {
   if (step.logins) {
     box.appendChild(tourLogins());
     checkLogins().catch(() => {}).finally(watchLogins);
+  } else if (loginWaiting.size) {
+    watchLogins();
   }
   const style = document.getElementById("tour-style");
   const custom = document.getElementById("tour-custom_style");
@@ -2763,7 +2779,7 @@ async function startTour() {
 
 async function endTour() {
   document.getElementById("rondleiding").hidden = true;
-  stopWatchingLogins();
+  watchLogins();
   try {
     applyStart(await api("/api/start", { method: "POST", body: JSON.stringify({ done: true }) }));
     if (startAnswers.view === "editor") showView("editor");

@@ -50,6 +50,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 PROFILE="$SUPPORT/chrome"
+export LOKAAL_AUTO_WINDOW="$PROFILE"
 REPLACED="$("$VENV/bin/python" -m app.port replace 2>>"$LOG" || echo 0)"
 if [[ "$REPLACED" != "0" ]]; then
   echo "Oude versie van VIT AI system gestopt." >>"$LOG"
@@ -84,7 +85,8 @@ if [[ "$ACTION" != "reuse" ]]; then
   fi
 fi
 
-URL="http://127.0.0.1:${PORT}"
+BUILD="$("$VENV/bin/python" -m app.port build 2>>"$LOG" || echo 0)"
+URL="http://127.0.0.1:${PORT}/?v=${BUILD}"
 echo "VIT AI system venster: ${URL}" >>"$LOG"
 
 # Een achtergebleven venster hoort bij een server die niet meer draait.

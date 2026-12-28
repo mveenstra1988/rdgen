@@ -153,3 +153,22 @@ def test_health_reports_bundle_version(tmp_path, monkeypatch):
     assert health["version"] == info["CFBundleShortVersionString"]
     assert health["build"] == port_mod.BUILD
     assert "-m app.port replace" in (ROOT / "mac" / "bundle" / "start-app.sh").read_text(encoding="utf-8")
+
+
+def test_interface_is_not_served_from_an_old_cache(tmp_path, monkeypatch):
+    import re
+
+    monkeypatch.setenv("LOKAAL_AUTO_HOME", str(tmp_path / "config"))
+    from app.main import app
+
+    client = TestClient(app)
+    for page in ("/", "/venster?soort=ontwerp"):
+        res = client.get(page)
+        assert res.headers["cache-control"] == "no-store"
+        assets = re.findall(r'"(/static/[^"]+)"', res.text)
+        assert assets
+        for asset in assets:
+            assert asset.endswith("?v=" + port_mod.BUILD)
+            got = client.get(asset)
+            assert got.status_code == 200
+            assert got.headers["cache-control"] == "no-cache"

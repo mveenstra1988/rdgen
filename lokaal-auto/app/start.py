@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import shlex
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -149,12 +152,13 @@ def open_login(name: str) -> str:
     if name not in LOGINS:
         raise ValueError("Onbekend abonnement.")
     status = providers.cli_status()
+    key = name
     binary = str((status.get(name) or {}).get("binary") or "")
     args = LOGINS[name][1]
     if name == "gemini":
         antigravity = str((status.get("antigravity") or {}).get("binary") or "")
         if antigravity:
-            binary, args = antigravity, "login"
+            key, binary, args = "antigravity", antigravity, "login"
     if not binary:
         raise ValueError("Dit abonnement staat niet op deze Mac. Het is optioneel.")
     command = (shlex.quote(binary) + " " + args).strip()
@@ -166,7 +170,66 @@ def open_login(name: str) -> str:
     if proc.returncode != 0:
         raise RuntimeError("Terminal ging niet open. Log in met " + command)
     providers.clear_catalog_cache()
+    watch_login(key)
     return command
+
+
+_watching: set[str] = set()
+
+
+def app_window_pid() -> int | None:
+    profile = os.environ.get("LOKAAL_AUTO_WINDOW", "").strip()
+    if not profile:
+        return None
+    try:
+        rows = subprocess.run(["/bin/ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    for row in rows.splitlines():
+        pid, _, command = row.strip().partition(" ")
+        if f"--user-data-dir={profile}" in command and "--app=" in command and "--type=" not in command:
+            return int(pid)
+    return None
+
+
+def show_app_window() -> bool:
+    pid = app_window_pid()
+    if not pid:
+        return False
+    script = (
+        'ObjC.import("AppKit");'
+        f"var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier({pid});"
+        "app.unhide; app.activateWithOptions(3);"
+    )
+    try:
+        proc = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", script], capture_output=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0
+
+
+def _wait_for_login(key: str, timeout: float = 600, every: float = 2) -> bool:
+    from app import providers
+
+    end = time.monotonic() + timeout
+    try:
+        while time.monotonic() < end:
+            time.sleep(every)
+            info = providers.cli_status(only=key).get(key) or {}
+            if info.get("available") and info.get("detail") != "status onbekend":
+                providers.clear_catalog_cache()
+                show_app_window()
+                return True
+        return False
+    finally:
+        _watching.discard(key)
+
+
+def watch_login(key: str) -> None:
+    if key in _watching:
+        return
+    _watching.add(key)
+    threading.Thread(target=_wait_for_login, args=(key,), daemon=True).start()
 
 
 def connections() -> list[str]:

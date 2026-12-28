@@ -193,6 +193,9 @@ def choose_port(preferred: int | None = None) -> tuple[str, int]:
 def main(argv: list[str]) -> int:
     if len(argv) == 2 and argv[0] == "check":
         return 0 if is_app(int(argv[1])) else 1
+    if argv == ["build"]:
+        print(BUILD)
+        return 0
     if argv == ["replace"]:
         print(stop_stale())
         return 0

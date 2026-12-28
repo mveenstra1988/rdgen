@@ -7,7 +7,7 @@ from typing import Any
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -226,7 +226,11 @@ def _authorized(request: Request) -> bool:
 @app.middleware("http")
 async def gate(request: Request, call_next):
     path = request.url.path
-    if path.startswith("/static") or path in {"/", "/api/login", "/api/health"}:
+    if path.startswith("/static"):
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+    if path in {"/", "/api/login", "/api/health"}:
         return await call_next(request)
     if _authorized(request):
         return await call_next(request)
@@ -236,14 +240,22 @@ async def gate(request: Request, call_next):
     return JSONResponse({"error": "Pincode nodig."}, status_code=401)
 
 
+def _page(name: str) -> HTMLResponse:
+    import re
+
+    html = (WEB / name).read_text(encoding="utf-8")
+    html = re.sub(r'(/static/[\w.-]+)(\?v=[\w.-]+)?"', rf'\1?v={BUILD}"', html)
+    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/")
 async def index():
-    return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+    return _page("index.html")
 
 
 @app.get("/venster")
 async def venster():
-    return FileResponse(WEB / "venster.html", headers={"Cache-Control": "no-cache"})
+    return _page("venster.html")
 
 
 @app.get("/ontwerp/{design_id}/index.html")

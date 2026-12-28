@@ -46,9 +46,9 @@ def _cli_bin(names: list[str]) -> str | None:
     return None
 
 
-def cli_status(force: bool = False) -> dict[str, Any]:
+def cli_status(force: bool = False, only: str = "") -> dict[str, Any]:
     now = time.time()
-    if not force and _cli_cache["items"] is not None and now - float(_cli_cache["at"]) < 30:
+    if not force and not only and _cli_cache["items"] is not None and now - float(_cli_cache["at"]) < 30:
         return dict(_cli_cache["items"])
     cfg = settings_mod.load()
     use = cfg.get("use_cli") or {}
@@ -63,6 +63,8 @@ def cli_status(force: bool = False) -> dict[str, Any]:
         "grok": (["grok"], ["models"]),
     }
     for name, (bins, status_args) in specs.items():
+        if only and name != only:
+            continue
         binary = _cli_bin(bins)
         enabled = bool(use.get("gemini" if name == "antigravity" else name, True))
         ready = False
@@ -115,8 +117,9 @@ def cli_status(force: bool = False) -> dict[str, Any]:
         elif binary and not enabled:
             detail = "uitgezet"
         out[name] = {"available": bool(binary and enabled and ready), "detail": detail, "binary": binary or ""}
-    _cli_cache["at"] = now
-    _cli_cache["items"] = out
+    if not only:
+        _cli_cache["at"] = now
+        _cli_cache["items"] = out
     return out
 
 

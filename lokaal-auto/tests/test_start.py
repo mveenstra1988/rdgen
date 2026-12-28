@@ -156,3 +156,29 @@ def test_chat_answers_with_only_local_models(tmp_path, monkeypatch):
     finally:
         server.shutdown()
         providers.clear_catalog_cache()
+
+
+def test_finished_login_brings_the_app_window_back(tmp_path, monkeypatch):
+    _client(tmp_path, monkeypatch)
+    from app import providers, start
+
+    states = iter([
+        {"available": False, "detail": "niet ingelogd"},
+        {"available": True, "detail": "status onbekend"},
+        {"available": True, "detail": "ingelogd"},
+    ])
+    seen = []
+    monkeypatch.setattr(providers, "cli_status", lambda force=False, only="": seen.append(only) or {only: next(states)})
+    shown = []
+    monkeypatch.setattr(start, "show_app_window", lambda: shown.append(True) or True)
+    assert start._wait_for_login("grok", timeout=5, every=0) is True
+    assert seen == ["grok"] * 3 and shown == [True]
+
+    monkeypatch.setenv("LOKAAL_AUTO_WINDOW", "/tmp/vit chrome")
+    rows = (
+        "11 /x/Helper --type=renderer --user-data-dir=/tmp/vit chrome\n"
+        "12 /x/Chrome --app=http://127.0.0.1:1/?v=a --user-data-dir=/tmp/vit chrome --no-first-run\n"
+        "13 /x/Chrome\n"
+    )
+    monkeypatch.setattr(start.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": rows})())
+    assert start.app_window_pid() == 12
